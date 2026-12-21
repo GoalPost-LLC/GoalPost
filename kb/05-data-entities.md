@@ -720,9 +720,13 @@ elsewhere and a series drops below two live parts, the read stops showing it at
 once, and it is dissolved (with a Log) the next time one of its pulses is put
 in a series.
 
-**Not yet (open decision, see ADR-022):** the assistant's Cypher generator
-(`schema-context.ts`) and Bloom do not know `PulseSeries` / `HAS_SERIES` /
-`HAS_PART`, against kb/07 Rule 9.
+**Assistant (read-only):** `PulseSeries`, `HAS_SERIES` and `HAS_PART` are in
+the assistant's Cypher generator vocabulary (`schema-context.ts`, kb/07 Rule 9).
+On the assistant canvas a series is anchored to its Space through `HAS_SERIES`
+only (`execute.ts`), the same Space the GraphQL read uses. The generator is told
+to keep only live parts its field still holds, but the canvas does not re-check
+that, so it can draw a part the pulse view would skip. The assistant never
+writes series; only the GraphQL mutations above do.
 
 ---
 

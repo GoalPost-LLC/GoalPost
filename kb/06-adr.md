@@ -881,10 +881,16 @@ own reply edge when comments are imported. This ADR does not add that edge.
 - New constraint `pulse_series_id` (PulseSeries.id UNIQUE) in
   `scripts/init-db.js`, and `scripts/migrations/2026-12-pulse-series.cypher`
   to issue it on an existing database (init-db wipes; see kb/05).
-- **Open decision:** kb/07 Rule 9 says a new label or edge goes into the
-  assistant's Cypher generator (`schema-context.ts`, plus Bloom styling and the
-  `execute.ts` access check) in the same change. This change does NOT do that,
-  so the assistant cannot see series yet. It was left out to keep the change to
-  the link itself; it needs a maintainer's agreement or a follow-up.
+- The assistant can see series, read-only (kb/07 Rule 9, GOAL-388).
+  `PulseSeries`, `HAS_SERIES` and `HAS_PART` are whitelisted and documented in
+  `schema-context.ts`, with an intent line in `generate.ts`. `node-style.ts`
+  paints series indigo and the Bloom legend has a "Series" row. `execute.ts`
+  anchors a series to its Space through `HAS_SERIES` only, never through a
+  part, so a series in another Space or in a soft-deleted field is dropped.
+  The assistant has no write tool for series, and the validator refuses any
+  write Cypher, so it may show and mention a series but never creates,
+  reorders or removes one. (Deleting a pulse through the assistant still drops
+  that pulse's `HAS_PART`; the series is then shown with one part fewer, or
+  hidden and later dissolved, as kb/05 describes.)
 - No authoring UI. The importer is the first writer; the pulse view only reads.
-- Bloom does not draw series edges yet.
+- The native Bloom views do not draw series yet; only the assistant overlay does.
