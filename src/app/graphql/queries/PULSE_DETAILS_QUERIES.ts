@@ -251,3 +251,27 @@ export const GET_PULSE_DETAILS_WITH_CONTEXT = graphql(`
     }
   }
 `)
+
+/**
+ * The ordered series (ADR-022) a pulse is a part of — "Part N of M" with
+ * previous / next links on the pulse view. Null when the pulse is in no
+ * series the caller can see.
+ */
+export const GET_PULSE_SERIES = graphql(`
+  query getPulseSeries($pulseId: ID!) {
+    pulseSeries(pulseId: $pulseId) {
+      seriesId
+      title
+      position
+      total
+      previous {
+        id
+        title
+      }
+      next {
+        id
+        title
+      }
+    }
+  }
+`)

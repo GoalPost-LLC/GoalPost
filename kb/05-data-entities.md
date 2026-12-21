@@ -25,6 +25,9 @@ FieldContext ──HAS_WEAVE──▶ PromiseWeave
 PromiseWeave ──WEAVES──▶ FieldPulse
 PromiseWeave ──WOVEN_FOR──▶ Person
 PromiseWeave ──CREATED_BY──▶ Person
+FieldContext ──HAS_SERIES──▶ PulseSeries   (ADR-022; ordered "Part N of M" — NOT a resonance)
+PulseSeries ──HAS_PART {position}──▶ FieldPulse
+PulseSeries ──CREATED_BY──▶ Person
 FieldPulse ──INITIATED_BY──▶ Person   (canonical author edge — assistant + doc-ingest paths; CREATED_BY carries the same meaning but is written by the dashboard flow and imports. Read both, preferring INITIATED_BY — see src/lib/pulse-author.ts)
 FieldContext ──HAS_ORGANIZATION──▶ Organization   (GOAL-298; parallels HAS_PERSON)
 Person/Organization ──MENTIONED_IN──▶ FieldPulse   (GOAL-298; named-in / related-to, NOT authorship)
@@ -665,6 +668,64 @@ would also fire when a different member edits the weave and wrongly forbid it.
 
 ---
 
+### PulseSeries
+
+**Neo4j Labels:** `["PulseSeries"]`
+
+An ordered list of pulses that are parts of one piece of writing — the
+sections of a blog post split on import, or an author's own "1/n" thread.
+Each part shows "Part N of M" with previous / next links. A reified node like
+PromiseWeave, held by a FieldContext. **Not a resonance** and never proposed by
+AI. Decision and rules: ADR-022 in `kb/06-adr.md`.
+
+| Field      | Type     | Notes                                              |
+| ---------- | -------- | -------------------------------------------------- |
+| id         | string   | Unique, `series_*` prefix, server-generated         |
+| title      | string   | Optional — e.g. the original post title             |
+| sourceUrl  | string   | Optional — the blog post URL / ActivityPub collection id the series was split from; the importer's re-import key |
+| createdAt  | datetime |                                                    |
+| modifiedAt | datetime | Stamped on every write                              |
+
+**Relationships:**
+
+- `HAS_SERIES` ← FieldContext (scope + visibility anchor)
+- `HAS_PART {position: int}` → FieldPulse (2..200). `position` is an order
+  key, written 1..M by every series write. It can develop gaps between writes
+  (a pulse `DETACH DELETE`d on a path that knows nothing about series), so
+  **never display it**: N and M are the rank and count of the live parts.
+- `CREATED_BY` → Person
+
+**Invariants** (enforced only in `src/lib/pulse-series/pulse-series.ts`; the
+node is deliberately absent from the generated GraphQL schema, so there is no
+nested-connect door around them):
+
+- Within a Space, a pulse is a part of at most one series whose context is
+  live and still holds it (a pulse shared into another Space's field may be in
+  a series there too).
+- Every part is a live pulse with `HAS_PULSE` from the series' context. A part
+  moved out of the field is dropped by the next write and hidden by reads.
+- A series has at least two parts; removing one that would leave fewer
+  dissolves it. A series with fewer than two live parts is not shown.
+
+**Authorization:** writes (`createPulseSeries`, `appendPulseSeriesParts`,
+`reorderPulseSeries`, `removePulseFromSeries`) need canEditContent on the
+context's Space — owner, ADMIN or MEMBER. The read (`pulseSeries(pulseId)`) needs
+canViewContent — owner or any member, GUEST included — and is anchored on
+`HAS_CONTEXT`, so a series in a soft-deleted field is hidden. Every write
+logs, `LOGGED_FOR` the parts it touched.
+
+**Lifecycle:** soft-deleting the field hides the series with it; the 90-day
+purge (`purge-deleted-field-contexts.ts`) deletes it. When a pulse is deleted
+elsewhere and a series drops below two live parts, the read stops showing it at
+once, and it is dissolved (with a Log) the next time one of its pulses is put
+in a series.
+
+**Not yet (open decision, see ADR-022):** the assistant's Cypher generator
+(`schema-context.ts`) and Bloom do not know `PulseSeries` / `HAS_SERIES` /
+`HAS_PART`, against kb/07 Rule 9.
+
+---
+
 ### Organization
 
 **Neo4j Labels:** `["Organization", "LifeSensor", "RelationalEntity"]`
@@ -1284,6 +1345,7 @@ rather than silently, but it is better to know before.
 | `pulse_id`                | FieldPulse.id UNIQUE          |
 | `resonance_link_id`       | ResonanceLink.id UNIQUE       |
 | `promise_weave_id`        | PromiseWeave.id UNIQUE        |
+| `pulse_series_id`         | PulseSeries.id UNIQUE — issue on a live DB with `scripts/migrations/2026-12-pulse-series.cypher` |
 | `document_id`             | Document.id UNIQUE           |
 | `conversation_thread_id`       | ConversationThread.id UNIQUE       |
 | `conversation_turn_id`         | ConversationTurn.id UNIQUE         |

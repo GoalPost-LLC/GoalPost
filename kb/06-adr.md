@@ -763,3 +763,128 @@ to provide.
   a split group rather than a repeated name.
 - `scripts/simulate-resonance-policy.mjs` reproduces the measured before/after
   against any environment and is the evidence behind the constants.
+
+---
+
+## ADR-022: Pulses Can Be Parts of an Ordered Pulse Series, Separate From Resonance
+
+**Context:** Blog import (WordPress WXR first, ActivityPub later) splits a long
+post into several pulses, one per section. Those pulses are parts of one piece
+of writing, in a fixed order, and a reader needs to move from one to the next.
+GoalPost had no structural pulse-to-pulse edge. The only link between two
+pulses was a `ResonanceLink`, which means "the AI found a meaning link, and a
+person confirmed it" (ADR-004): it is proposed, reviewed, unordered and about
+meaning, not about structure. Nested FieldContexts (ADR-017) and PromiseWeaves
+were the other candidates; neither has an order, and a weave is about care
+relationships. See "Splitting a long post into connected Pulses" in
+`docs/samples/wxr-sample.md` (on branch `docs/wxr-sample`, not yet merged to
+`dev` when this was written).
+
+**Decision:** A new reified node, `:PulseSeries`, holds an ordered list of
+pulses.
+
+```
+(FieldContext)-[:HAS_SERIES]->(PulseSeries)-[:HAS_PART {position}]->(FieldPulse)
+(PulseSeries)-[:CREATED_BY]->(Person)
+```
+
+The pulse view shows "Part N of M" with links to the previous and next part.
+All writes go through the custom GraphQL mutations `createPulseSeries`,
+`appendPulseSeriesParts`, `reorderPulseSeries` and `removePulseFromSeries`
+(`src/lib/pulse-series/pulse-series.ts`); the read is `pulseSeries(pulseId)`.
+The node is deliberately not a generated `@neo4j/graphql` type, so there is no
+generated nested-connect door around the rules below.
+
+**Why not resonances:** reusing `ResonanceLink` with a `NEXT_PART` label would
+make every importer write auto-confirmed links that skip the human review
+ADR-004 is built on, put structural edges into the resonance review queue, the
+degree cap (ADR-021) and the theme grouping, and still carry no order. The two
+meanings stay apart: a series says "these are parts of one thing, in this
+order"; a resonance says "these mean something to each other". Two parts of a
+series can still resonate, and discovery treats them like any other pulses.
+
+**Why a series node, not `NEXT` edges between pulses:** a chain of `NEXT`
+edges can fork or loop, needs a walk of the whole chain to say "Part 3 of 7",
+and needs several edges rewired to move one part. With one node and a
+`position` on each `HAS_PART` edge, a cycle cannot be expressed at all, M is a
+count, N is a rank, and a reorder rewrites one property per part. The node also
+gives the series somewhere to keep its own title and source.
+
+**ActivityPub fit:** a `PulseSeries` is the GoalPost side of an ActivityStreams
+`OrderedCollection` (or of the `context` an object points at): `HAS_PART`
+ordered by `position` is `orderedItems`, and `sourceUrl` on the series keeps the
+remote collection or post id so a re-import can find it. A self-thread (an
+author replying to their own post to continue it, "1/n") is a series too.
+Replies from other people (`inReplyTo` from someone else, and WordPress comment
+threads) are **not** a series: they form a tree, not a list, and will need their
+own reply edge when comments are imported. This ADR does not add that edge.
+
+**Rules:**
+
+- **One series per pulse, per Space.** Within a Space a pulse is a part of at
+  most one series, so "the next part" always has one answer. Creating or
+  appending fails with `already_in_series` if any requested pulse already
+  belongs to one there. A pulse shared into a field of another Space may also
+  be a part of a series in that Space: neither Space's series blocks or
+  reveals the other's, and each reader sees the series of a Space they can
+  view (the newest, if somehow both).
+- **A series has at least two parts.** `createPulseSeries` needs two or more
+  distinct pulses. Removing a part that would leave fewer than two dissolves
+  the series (the node and its edges go, a Log records it). A series that
+  drops below two live parts some other way (a pulse deleted elsewhere) is
+  hidden at once and dissolved, with a Log, the next time one of its pulses is
+  put in a series. At most 200 parts.
+- **Parts live in the series' FieldContext.** Every part must be a live pulse
+  (`deletedAt IS NULL`) with `HAS_PULSE` from the series' context. A pulse id
+  from another field or another Space matches nothing and the write fails with
+  `invalid_target`, so a series cannot cross a privacy boundary.
+  A part later moved out of the field stops counting at once (reads skip it)
+  and its edge is dropped by the series' next write, which frees the pulse.
+- **Who may write:** anyone who may edit content in the context's Space: the
+  owner, ADMIN or MEMBER (`canEditContent`, the FieldPulse CREATE/UPDATE row in
+  `kb/02-user-roles.md`). GUESTs cannot. Grouping and ordering pulses changes no
+  pulse's content and is fully reversible, so it follows the pulse *edit* rule,
+  not the narrower *delete* rule. A missing context or series and a forbidden
+  caller get the same `forbidden` answer, so existence does not leak.
+- **Who may read:** anyone who can view the series' context, guests included
+  (`canViewContent`). The read is anchored on `(Space)-[:HAS_CONTEXT]->`, so a
+  series in a soft-deleted field is invisible even when one of its pulses is
+  shared into a live field.
+- **Ordering and integrity:** positions are written as 1..M with no gaps or
+  duplicates by every write. `reorderPulseSeries` takes the complete new order
+  and fails with `invalid_input` unless it is exactly a permutation of the
+  current parts. Every write locks *before* checking the rules: create locks
+  the pulses it adds, append locks the series and the pulses it adds, reorder
+  and remove lock the series. So two concurrent writes cannot both pass the
+  "not already in a series" check or both claim position M+1. All checks run
+  before anything is written, so a rejected write changes nothing.
+- **Deleting a part:** pulses are deleted on several paths (generated
+  `delete*Pulses`, the assistant, context purge), and a `DETACH DELETE` just
+  drops the `HAS_PART` edge, leaving a gap in `position`. Reads therefore never
+  trust stored positions: N and M are the pulse's rank among the series' live
+  parts, ordered by position. A gap is invisible, and the next successful write
+  closes it (this compaction is not logged on its own: it removes nothing a
+  reader could see, and the write that runs it is logged). A series with fewer
+  than two live parts is not shown.
+- **Deleting the field:** soft delete hides the series with its context;
+  `purge-deleted-field-contexts` deletes it with the context after 90 days.
+- **Every write logs.** Each mutation writes an activity `Log` in the same
+  transaction, `LOGGED_FOR` the parts it touched, so the entry is as visible as
+  those pulses. Parts that are also held by a field in another Space are left
+  off `LOGGED_FOR`, and the metadata carries no pulse ids, so a Log never
+  reaches readers outside the series' Space.
+- **`sourceUrl` is an http(s) URL** (a blog post link or an ActivityPub id);
+  any other scheme is refused.
+
+**Consequences:**
+
+- New constraint `pulse_series_id` (PulseSeries.id UNIQUE) in
+  `scripts/init-db.js`, and `scripts/migrations/2026-12-pulse-series.cypher`
+  to issue it on an existing database (init-db wipes; see kb/05).
+- **Open decision:** kb/07 Rule 9 says a new label or edge goes into the
+  assistant's Cypher generator (`schema-context.ts`, plus Bloom styling and the
+  `execute.ts` access check) in the same change. This change does NOT do that,
+  so the assistant cannot see series yet. It was left out to keep the change to
+  the link itself; it needs a maintainer's agreement or a follow-up.
+- No authoring UI. The importer is the first writer; the pulse view only reads.
+- Bloom does not draw series edges yet.

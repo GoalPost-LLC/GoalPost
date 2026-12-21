@@ -168,6 +168,12 @@ async function initializeDatabase() {
       // :RelationalEntity; the constraint targets the load-bearing :Organization.
       `CREATE CONSTRAINT organization_id IF NOT EXISTS
        FOR (n:Organization) REQUIRE n.id IS UNIQUE`,
+      // Ordered pulse series (ADR-022). Every series write and the
+      // pulseSeries read look the node up by id, so this is the backing
+      // index as well as the uniqueness guard. Issue it on a live database
+      // with scripts/migrations/2026-12-pulse-series.cypher (this file wipes).
+      `CREATE CONSTRAINT pulse_series_id IF NOT EXISTS
+       FOR (n:PulseSeries) REQUIRE n.id IS UNIQUE`,
       // Per-user, per-model LLM usage & cost metering (GOAL-297). One
       // LlmUsage node is written per LLM/embedding call; the /dev/llm-usage
       // report aggregates by user/model. The id is generated client-side

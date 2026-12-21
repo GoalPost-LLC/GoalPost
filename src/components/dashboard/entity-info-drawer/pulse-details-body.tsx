@@ -53,6 +53,7 @@ import {
   StatCell,
 } from './shared'
 import { dispatchOpenInfoDrawer } from './types'
+import { PulseSeriesNav } from './pulse-series-nav'
 
 export const PulseDetailsBody: FC<{ pulseId: string; label?: string }> = ({
   pulseId,
@@ -319,6 +320,8 @@ export const PulseDetailsBody: FC<{ pulseId: string; label?: string }> = ({
           </div>
         </div>
       </section>
+
+      {!isEditMode && <PulseSeriesNav pulseId={pulseId} />}
 
       <section className="px-6 py-5 grid grid-cols-2 gap-3">
         {goal && (
