@@ -360,6 +360,11 @@ async function initializeDatabase() {
       // scripts/backfill-source-fetched-from.ts has run.
       `CREATE INDEX resource_source_fetched_from IF NOT EXISTS
        FOR (r:ResourcePulse) ON (r.sourceFetchedFrom)`,
+      // ADR-023: the WordPress import's per-post "already imported?" seek.
+      // Sparse — only imported pulses carry the property — and without it each
+      // post would scan every pulse in its field.
+      `CREATE INDEX pulse_wxr_import_key IF NOT EXISTS
+       FOR (p:FieldPulse) ON (p.wxrImportKey)`,
       // GOAL-326: same story for the bulk-article-import queue. The one-minute
       // cron seeks PENDING (findPendingArticleImportJobIds) and PROCESSING
       // (reclaimStalledArticleImports) on every tick, and the enqueue path

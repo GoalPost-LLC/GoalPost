@@ -25,6 +25,16 @@ import { runDocumentUploadFlow } from '@/lib/ingest/upload-document-flow'
 import { GET_FIELD_CONTEXT_DETAILS } from '@/app/graphql/queries/FIELD_CONTEXT_DETAILS_QUERIES'
 import { GET_FIELD_CONTEXT_PEOPLE } from '@/app/graphql/queries'
 
+// Loaded on demand so the WordPress parser stays out of the dashboard bundle
+// for members who never import (ADR-023).
+const ImportWordPressModal = dynamic(
+  () =>
+    import('@/components/fields/import-wordpress-modal').then(
+      (mod) => mod.ImportWordPressModal
+    ),
+  { ssr: false }
+)
+
 // Loaded on demand so the contact parsers stay out of the dashboard bundle for
 // members who never import.
 const ImportContactsModal = dynamic(
@@ -41,6 +51,8 @@ const ImportContactsModal = dynamic(
  * One compact "Upload" affordance offers both ingestion paths (GOAL-327):
  *  - Upload a document — single file, presign → S3 PUT → process (GOAL-235)
  *  - Import articles — bulk CSV/XLSX spreadsheet (GOAL-317)
+ *  - Import from WordPress — a blog export (WXR) becomes pulses, long posts
+ *    split into a PulseSeries (ADR-023). Owned here like the contacts modal.
  *  - Import contacts — people + organizations from a vCard / CSV / JSON
  *    address-book export (GOAL-382). Unlike the article import, this
  *    component owns that modal: it writes inline, so there is no job for the
@@ -83,6 +95,10 @@ export const FieldContextUploadAction: FC = () => {
   // Same pinning as the document upload: captured on open so a focal change
   // mid-import cannot retarget it.
   const [contactsFieldContextId, setContactsFieldContextId] = useState<
+    string | null
+  >(null)
+  // Same pinning for the WordPress import (ADR-023).
+  const [wordpressFieldContextId, setWordpressFieldContextId] = useState<
     string | null
   >(null)
   // Both menu items open a modal that installs its own focus trap. Radix
@@ -142,7 +158,8 @@ export const FieldContextUploadAction: FC = () => {
   // the Apollo cache on the field-context page, which already runs this query.
   const canEditContent = useFieldContextCanEditContent(focalFieldContextId)
 
-  const pinnedAny = pinnedFieldContextId ?? contactsFieldContextId
+  const pinnedAny =
+    pinnedFieldContextId ?? contactsFieldContextId ?? wordpressFieldContextId
   if (!focalFieldContextId && !pinnedAny) return null
   // Hide the control for GUESTs / non-members — but never yank it out from
   // under an upload that is already in flight (pinned id survives that).
@@ -201,7 +218,7 @@ export const FieldContextUploadAction: FC = () => {
             disabled={!focalFieldContextId}
             className="gp-glass-hover cursor-pointer flex items-center gap-1.5 md:gap-2 pl-3 pr-2 md:pl-5 md:pr-3 h-10 md:h-11 rounded-full gp-glass border border-gp-glass-border hover:border-gp-primary/40 hover:shadow-[0_0_50px_color-mix(in_srgb,var(--gp-primary)_35%,transparent)] transition-all group disabled:opacity-40 disabled:cursor-not-allowed"
             aria-label="Upload to this field context"
-            title="Upload a document, or import articles or contacts"
+            title="Upload a document, or import articles, contacts or a WordPress blog"
           >
             <FileUp className="w-5 h-5 text-amber-600 dark:text-amber-300 transition-colors" />
             <span className="hidden sm:inline text-sm font-semibold text-gp-ink-strong">
@@ -274,6 +291,19 @@ export const FieldContextUploadAction: FC = () => {
             </span>
             <span className="text-sm font-medium">Import contacts</span>
           </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              if (!focalFieldContextId) return
+              restoreFocusOnCloseRef.current = false
+              setWordpressFieldContextId(focalFieldContextId)
+            }}
+            className="gp-menu-item cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 focus:bg-transparent focus:text-gp-primary"
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              rss_feed
+            </span>
+            <span className="text-sm font-medium">Import from WordPress</span>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -302,6 +332,23 @@ export const FieldContextUploadAction: FC = () => {
           onImported={() => {
             void apolloClient.refetchQueries({
               include: [GET_FIELD_CONTEXT_DETAILS, GET_FIELD_CONTEXT_PEOPLE],
+            })
+          }}
+        />
+      )}
+
+      {wordpressFieldContextId && (
+        <ImportWordPressModal
+          isOpen
+          fieldContextId={wordpressFieldContextId}
+          onClose={() => {
+            setWordpressFieldContextId(null)
+            refocusTrigger()
+          }}
+          // New pulses (and series) land in the field page's Pulses section.
+          onImported={() => {
+            void apolloClient.refetchQueries({
+              include: [GET_FIELD_CONTEXT_DETAILS],
             })
           }}
         />

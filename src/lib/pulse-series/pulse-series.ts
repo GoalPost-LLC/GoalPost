@@ -26,6 +26,10 @@ import {
 export {
   MAX_SERIES_PARTS,
   MIN_SERIES_PARTS,
+  // For importers whose pulses become series parts (ADR-023): the same Space
+  // write gate and Space-guarded Log the series writes use.
+  memberPredicate,
+  writeLog,
   type PulseSeriesDependencies,
   type PulseSeriesFailure,
   type PulseSeriesFailureReason,

@@ -894,3 +894,130 @@ own reply edge when comments are imported. This ADR does not add that edge.
   hidden and later dissolved, as kb/05 describes.)
 - No authoring UI. The importer is the first writer; the pulse view only reads.
 - The native Bloom views do not draw series yet; only the assistant overlay does.
+
+---
+
+## ADR-023: WordPress Import Is Parsed in the Browser and Written in Small Idempotent Batches
+
+**Context:** Robert asked for a WordPress blog to come into GoalPost, and
+Jennifer will test with her family blog's full export (WordPress can only
+export the whole blog). A WordPress export (WXR) is one XML file: the site,
+its authors, categories and tags, then one `<item>` per post, page, image,
+draft and menu link, with each post's HTML body and comments inside it.
+Long posts should arrive as several connected pulses, using the ordered
+`PulseSeries` from ADR-022. Field notes on the format are in
+`docs/samples/wxr-sample.md` (branch `docs/wxr-sample`). JD has not yet decided
+the product defaults below; this ADR states the ones v1 ships with, and each
+lives in one constant (`src/lib/imports/wxr/wxr-import.ts`) so it is a one-line
+change.
+
+**Decision:** the browser reads the export, previews it and sends the chosen
+posts to `POST /api/import/wordpress` in batches of at most 10 posts and about
+2.5 MB. The route authenticates, rate-limits (`wordpress-import`, 300
+batches/hour, fail-open like `contact-import`), re-validates every post, gates on
+`canEditContent` for the field, and re-plans every post from its HTML. Nothing
+the browser computed is trusted. Each post is one write transaction. A post that
+splits is then linked through `createPulseSeries`, the only series write path.
+This is the contact import's shape (WF-14), not the article import's job queue
+(ADR-019).
+
+**Why not the job queue:** ADR-019 keeps the uploaded rows on the job node.
+A whole blog can be tens of MB of HTML, far past what belongs on one Neo4j
+property, and the request that would carry it to the server is capped at
+4.5 MB by Vercel anyway. Chunking in the browser keeps every request small and
+well inside `maxDuration` (graph writes only, no fetching, no model calls).
+Batches are idempotent, so a closed tab, a failed batch or a 429 is recovered by
+importing the same file again: what landed is skipped by key and the rest
+continues. The cost is that the member keeps the dialog open while it runs; the
+dialog shows progress and a Stop button.
+
+**Defaults (v1):**
+
+- **Who and where.** A Space owner, ADMIN or MEMBER (never GUEST) imports one
+  file into a field they choose from the fields of the Space the dialog was
+  opened in. The entry is **Import from WordPress** in the field's **Upload**
+  menu.
+- **What is imported.** Published posts only. Pages are opt-in ("Also import
+  pages", off by default). Drafts, pending, private, scheduled and trashed
+  items, password-protected posts, attachments, menu items and every other
+  post type are skipped and counted by kind in the preview.
+- **Pulse type.** `ResourcePulse` with `resourceType: 'blog post'` (kb/05 already
+  names "blog post" as an expected resource type). A family blog post is often
+  a story, so `StoryPulse` was the alternative; it was not chosen because
+  StoryPulse has no `sourceUrl`/`location`-as-source pair, and the original
+  post link is the one thing every imported pulse must keep. Change
+  `WXR_PULSE_TYPE` to switch.
+- **Authorship and source.** Pulses are `INITIATED_BY` the importing member.
+  The WordPress author's display name, the publication date (GMT), the post
+  URL, categories and tags are kept on each pulse as source properties:
+  `sourceUrl` and `location` (the post URL, shown and clickable), `time`
+  (YYYY-MM-DD), and graph-only `sourceAuthorName`, `sourcePublishedAt`,
+  `sourceCategories`, `sourceTags`, `importSource = 'wordpress'`. No Person is
+  created for a WordPress author, and categories and tags become no new
+  node: there is no existing GoalPost concept they map onto cleanly.
+- **Splitting.** A post with less than 3,000 characters of text stays one
+  pulse. A longer post with at least two headings at its shallowest heading
+  level is split at those headings; the text before the first heading opens
+  part 1, which keeps the post title; later parts are titled
+  "Post title — Heading". A section under 600 characters joins the part before
+  it. No part is longer than 15,000 characters: a longer section, or a long
+  post with no headings, continues in a "(continued)" part at a paragraph
+  break. Two or more parts become one `PulseSeries` titled after the post,
+  with the post URL as its `sourceUrl` (`WXR_SPLIT`).
+- **Body format.** Pulse bodies are plain text (rendered by `LinkifiedText`),
+  so the HTML is converted, not stored: Gutenberg comments, scripts, styles,
+  forms and every tag are removed; links become "text (url)"; images become
+  "[Image: alt] url" and are never downloaded or re-hosted; only http(s) and
+  mailto URLs survive. Shortcodes are flattened: `[caption]` and `[embed]` keep
+  their content, `[gallery]` becomes a note, media shortcodes become their
+  link, and other plugin shortcodes are dropped. Inline `data:` images are
+  dropped before sending.
+- **Comments are left out of v1.** ADR-022 says replies form a tree, not a list,
+  and need their own reply edge, which does not exist yet. The preview counts
+  them as not imported. Commenters' names, emails and IPs are never read into a
+  record, sent or stored.
+- **Idempotency.** Each post's key is `wxr:<guid>|<post id>` (GUID and post id
+  are both permanent in WordPress; the post id is included because copied
+  posts can share a GUID, as two pairs do in the Theme Unit Test data). It is
+  stored as `wxrImportKey` on every part (with `wxrPart` = 1..N), and a post
+  whose key is already on a live pulse in the target field is skipped. The
+  check runs after a lock on the field, so two imports into one field cannot
+  both pass it. Keys are per field: the same post may be imported into two
+  fields on purpose. A post whose parts exist but whose series is missing (a
+  series write that failed) is linked on re-import.
+- **Safety.** The file is read by a small purpose-built scanner
+  (`wxr-xml.ts`) that refuses any `<!DOCTYPE>` or `<!ENTITY>`, so there is no
+  XXE and no entity expansion; only the five predefined entities and numeric
+  references are decoded. Every pass is linear. Limits: 100 MB per file in the
+  browser (WordPress splits bigger sites), 2 MB of HTML per post, 10 posts and
+  4.4 MB per request, nesting depth 64.
+- **Logging.** Every post write creates one activity `Log`
+  (`metadata.source = 'wordpress-import'`) `LOGGED_FOR` its pulses and
+  `CREATED_BY` the member, in the same transaction. The series write logs
+  itself (ADR-022).
+- **Embeddings and resonance.** Nothing extra: imported pulses have no
+  embedding and are picked up by the nightly sweep like any other new pulse
+  (ADR-008, WF-05). The import makes no model calls, so a large blog costs no
+  spend at import time.
+
+**Consequences:**
+
+- No constraint: the import key is unique per field, not globally, so it is
+  enforced by the locked check. One new sparse index, `pulse_wxr_import_key`
+  on `FieldPulse.wxrImportKey`, keeps that check from scanning the whole field
+  (`scripts/init-db.js`, and `scripts/migrations/2026-12-wxr-import-key-index.cypher`
+  for existing databases). The new properties are graph-only; none is in the
+  GraphQL SDL.
+- A newer export of the same blog imports only the posts that are new. An
+  edited post is not updated (its key already exists); updating on re-import is
+  a possible follow-up. A post the member deleted in GoalPost comes back if the
+  same file is imported again, because only live pulses count as "already
+  here". That is deliberate for v1 (re-importing is how a member restores a
+  post) and is a product call to revisit if it surprises people.
+- A post too long for one series (more than 200 parts, about 3 million
+  characters) is cut off: its last part says the rest is in the original post.
+  Categories and tags are capped at 50 each and every field is clipped to the
+  route's limits in the browser, so one unusual post cannot get a batch
+  refused.
+- Jennifer's whole-blog export is read in one go by the browser. A very large
+  file (tens of MB) takes a few seconds to preview and minutes to import.
