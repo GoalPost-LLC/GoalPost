@@ -39,6 +39,7 @@ export type PolicyName =
   | 'reset-request'
   | 'bulk-import'
   | 'contact-import'
+  | 'wordpress-import'
 
 interface RateLimitArgs {
   policy: PolicyName
@@ -140,6 +141,17 @@ function getLimiter(policy: PolicyName): Ratelimit | null {
         prefix: `rl:${ENV_PREFIX}:contact-import`,
       })
       break
+    case 'wordpress-import':
+      // 300 WordPress-import BATCHES per hour per account (ADR-023). The
+      // browser sends WXR_IMPORT_BATCH_SIZE (10) posts per batch, so this is
+      // 3000 posts an hour — a whole family blog in one sitting. Graph writes
+      // only: embeddings are left to the nightly sweep, so no model spend.
+      limiter = new Ratelimit({
+        redis,
+        limiter: Ratelimit.slidingWindow(300, '1 h'),
+        prefix: `rl:${ENV_PREFIX}:wordpress-import`,
+      })
+      break
   }
   limiterCache.set(policy, limiter)
   return limiter
@@ -163,6 +175,8 @@ const POLICY_FAILURE_MODE: Record<PolicyName, 'allow' | 'deny'> = {
   // Graph writes only (no LLM spend) and capped per request — same reasoning
   // as bulk-import.
   'contact-import': 'allow',
+  // Same reasoning: authenticated, capped per request, graph writes only.
+  'wordpress-import': 'allow',
 }
 
 export async function rateLimit({

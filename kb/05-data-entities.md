@@ -417,6 +417,21 @@ not implied by the others, and ordering by a hidden field is a comparison oracle
 | createdAt    | datetime |                                                                                                                                                                                                                                                                                                                              |
 | modifiedAt   | datetime |                                                                                                                                                                                                                                                                                                                              |
 
+**WordPress import properties (ADR-023).** Graph-only (not in the SDL), set
+only on pulses created by the WordPress import (WF-15); null elsewhere.
+
+| Field              | Type     | Notes |
+| ------------------ | -------- | ----- |
+| wxrImportKey       | string   | `wxr:<guid>\|<post id>` — the re-import key, checked per field under a lock on the field. Same on every part of one post |
+| wxrPart            | int      | 1..N — this pulse's part number within its post |
+| importSource       | string   | `'wordpress'` |
+| sourceAuthorName   | string   | The WordPress author's display name. Not a Person; the pulse is `INITIATED_BY` the importer |
+| sourcePublishedAt  | string   | ISO time the post was published (GMT) |
+| sourceCategories   | string[] | WordPress categories, as metadata only |
+| sourceTags         | string[] | WordPress tags, as metadata only |
+
+The post URL is written to `sourceUrl` and `location`, the date to `time`.
+
 **Source-file properties (GOAL-354).** Null on resources with no backing file.
 
 | Field                    | Type     | Notes                                                                                     |
@@ -1388,6 +1403,7 @@ rather than silently, but it is better to know before.
 | `context_deletedAt`                | FieldContext.deletedAt — the daily purge sweep (GOAL-319) |
 | `notification_createdAt`           | Notification.createdAt |
 | `notification_read`                | Notification.read      |
+| `pulse_wxr_import_key`             | FieldPulse.wxrImportKey (sparse; WordPress import, ADR-023) |
 
 Uniqueness constraints also carry backing RANGE indexes — notably `pulse_id`
 on `FieldPulse.id` (`scripts/init-db.js`), which is what makes by-id pulse
