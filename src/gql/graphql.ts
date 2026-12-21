@@ -13380,6 +13380,11 @@ export type Mutation = {
    * Only the space owner or members with ADMIN role can add new members.
    */
   addSpaceMember: AddSpaceMemberResponse
+  /**
+   * Add pulses to the end of a series, in the order given (ADR-022). Same
+   * rules and authorization as createPulseSeries.
+   */
+  appendPulseSeriesParts: PulseSeriesView
   createAddPersonToFieldContextResponses: CreateAddPersonToFieldContextResponsesMutationResponse
   createAddSpaceMemberResponses: CreateAddSpaceMemberResponsesMutationResponse
   createCarePulses: CreateCarePulsesMutationResponse
@@ -13403,6 +13408,17 @@ export type Mutation = {
   createPersonConnection: CreatePersonConnectionResponse
   createPersonConnectionEdges: CreatePersonConnectionEdgesMutationResponse
   createPromiseWeaves: CreatePromiseWeavesMutationResponse
+  /**
+   * Link pulses of one FieldContext as an ordered series (ADR-022), in the
+   * order given. Needs 2-200 distinct live pulses of that context, none already
+   * part of a series. Optional `title` and `sourceUrl` (the blog post URL or
+   * ActivityPub collection id an importer split it from).
+   *
+   * Authorization (enforced server-side in the resolver): canEditContent on the
+   * context's Space — owner, ADMIN or MEMBER. Writes an activity Log in the
+   * same transaction.
+   */
+  createPulseSeries: PulseSeriesView
   createRemoveSpaceMemberResponses: CreateRemoveSpaceMemberResponsesMutationResponse
   createResonanceLinks: CreateResonanceLinksMutationResponse
   createResourcePulses: CreateResourcePulsesMutationResponse
@@ -13485,10 +13501,10 @@ export type Mutation = {
    * Delete a person, starting from a field the caller can edit (owner, ADMIN or
    * MEMBER — never GUEST). Deleted outright only when they have no account or Space
    * membership and nothing outside the caller's reach relies on them: every field
-   * holding them is editable by the caller, no user in another Space created or is
-   * connected to them, and no pulse or weave in a field the caller cannot edit
-   * refers to them. Otherwise they are detached from the fields the caller can edit
-   * and left in place. Writes a Log.
+   * holding them is editable by the caller, no other user created or is connected
+   * to them, and nothing in a field the caller cannot edit is linked to them.
+   * Otherwise they are detached from the fields the caller can edit and left in
+   * place. Writes a Log.
    */
   deletePersonFromFieldContext: PersonDeletionResponse
   deletePromiseWeaves: DeleteInfo
@@ -13611,11 +13627,22 @@ export type Mutation = {
    */
   removeOrganizationFromFieldContext: OrganizationMutationResponse
   /**
+   * Take one pulse out of a series (ADR-022). The pulse itself is untouched.
+   * If fewer than two parts would be left, the series is removed.
+   * Authorization as createPulseSeries.
+   */
+  removePulseFromSeries: RemovePulseFromSeriesResponse
+  /**
    * Remove a member from a space.
    * Only the space owner or members with ADMIN role can remove members.
    * Cannot remove the space owner.
    */
   removeSpaceMember: RemoveSpaceMemberResponse
+  /**
+   * Put a series' parts in a new order (ADR-022). `pulseIds` must list every
+   * current part exactly once. Authorization as createPulseSeries.
+   */
+  reorderPulseSeries: PulseSeriesView
   /** Send a message to the chatbot and receive a response. */
   sendMessageToChatbot?: Maybe<ChatbotResponse>
   /**
@@ -13710,6 +13737,11 @@ export type MutationAddSpaceMemberArgs = {
   spaceId: Scalars['ID']['input']
 }
 
+export type MutationAppendPulseSeriesPartsArgs = {
+  pulseIds: Array<Scalars['ID']['input']>
+  seriesId: Scalars['ID']['input']
+}
+
 export type MutationCreateAddPersonToFieldContextResponsesArgs = {
   input: Array<AddPersonToFieldContextResponseCreateInput>
 }
@@ -13787,6 +13819,13 @@ export type MutationCreatePersonConnectionEdgesArgs = {
 
 export type MutationCreatePromiseWeavesArgs = {
   input: Array<PromiseWeaveCreateInput>
+}
+
+export type MutationCreatePulseSeriesArgs = {
+  contextId: Scalars['ID']['input']
+  pulseIds: Array<Scalars['ID']['input']>
+  sourceUrl?: InputMaybe<Scalars['String']['input']>
+  title?: InputMaybe<Scalars['String']['input']>
 }
 
 export type MutationCreateRemoveSpaceMemberResponsesArgs = {
@@ -14045,9 +14084,19 @@ export type MutationRemoveOrganizationFromFieldContextArgs = {
   organizationId: Scalars['ID']['input']
 }
 
+export type MutationRemovePulseFromSeriesArgs = {
+  pulseId: Scalars['ID']['input']
+  seriesId: Scalars['ID']['input']
+}
+
 export type MutationRemoveSpaceMemberArgs = {
   memberId: Scalars['ID']['input']
   spaceId: Scalars['ID']['input']
+}
+
+export type MutationReorderPulseSeriesArgs = {
+  pulseIds: Array<Scalars['ID']['input']>
+  seriesId: Scalars['ID']['input']
 }
 
 export type MutationSendMessageToChatbotArgs = {
@@ -20404,6 +20453,54 @@ export type PromiseWeavesConnection = {
   totalCount: Scalars['Int']['output']
 }
 
+/** One part of an ordered pulse series (ADR-022). Pure payload. */
+export type PulseSeriesPart = {
+  __typename?: 'PulseSeriesPart'
+  id: Scalars['ID']['output']
+  /** 1-based rank among the series' live parts — not the stored position. */
+  position: Scalars['Int']['output']
+  /** GoalPulse / ResourcePulse / StoryPulse / CarePulse / CoreValuePulse. */
+  pulseType: Scalars['String']['output']
+  title?: Maybe<Scalars['String']['output']>
+}
+
+/**
+ * A series seen from one of its parts — the read behind "Part N of M".
+ * `previous` / `next` are null at the ends.
+ */
+export type PulseSeriesPosition = {
+  __typename?: 'PulseSeriesPosition'
+  contextId: Scalars['ID']['output']
+  next?: Maybe<PulseSeriesPart>
+  parts: Array<PulseSeriesPart>
+  /** N in "Part N of M". */
+  position: Scalars['Int']['output']
+  previous?: Maybe<PulseSeriesPart>
+  seriesId: Scalars['ID']['output']
+  sourceUrl?: Maybe<Scalars['String']['output']>
+  title?: Maybe<Scalars['String']['output']>
+  /** M in "Part N of M". */
+  total: Scalars['Int']['output']
+}
+
+/**
+ * An ordered pulse series (ADR-022): pulses that are parts of one piece of
+ * writing, in order — e.g. the sections of an imported blog post. Distinct from
+ * resonance: a series is structure set by a member or an importer, never
+ * proposed by AI. Pure payload; the PulseSeries node is written only by the
+ * custom series mutations.
+ */
+export type PulseSeriesView = {
+  __typename?: 'PulseSeriesView'
+  contextId: Scalars['ID']['output']
+  parts: Array<PulseSeriesPart>
+  seriesId: Scalars['ID']['output']
+  /** Where the series came from (blog post URL / ActivityPub collection id). */
+  sourceUrl?: Maybe<Scalars['String']['output']>
+  title?: Maybe<Scalars['String']['output']>
+  total: Scalars['Int']['output']
+}
+
 export type Query = {
   __typename?: 'Query'
   addPersonToFieldContextResponses: Array<AddPersonToFieldContextResponse>
@@ -20564,6 +20661,13 @@ export type Query = {
   /** @deprecated Please use the explicit field "aggregate" inside "promiseWeavesConnection" instead */
   promiseWeavesAggregate: PromiseWeaveAggregateSelection
   promiseWeavesConnection: PromiseWeavesConnection
+  /**
+   * The ordered series (ADR-022) a pulse is a part of, for "Part N of M" with
+   * previous / next links. Null when the pulse is in no series, the caller
+   * cannot view the series' field (owner or any member, GUEST included), or
+   * fewer than two live parts are left.
+   */
+  pulseSeries?: Maybe<PulseSeriesPosition>
   /**
    * Returns people related to the current user.
    * For use in dashboard - shows only people connected through spaces or direct connections.
@@ -21123,6 +21227,10 @@ export type QueryPromiseWeavesConnectionArgs = {
   where?: InputMaybe<PromiseWeaveWhere>
 }
 
+export type QueryPulseSeriesArgs = {
+  pulseId: Scalars['ID']['input']
+}
+
 export type QueryRemoveSpaceMemberResponsesArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>
   offset?: InputMaybe<Scalars['Int']['input']>
@@ -21349,6 +21457,17 @@ export type QueryWeSpacesConnectionArgs = {
   first?: InputMaybe<Scalars['Int']['input']>
   sort?: InputMaybe<Array<WeSpaceSort>>
   where?: InputMaybe<WeSpaceWhere>
+}
+
+/**
+ * Result of `removePulseFromSeries`. `dissolved` is true when fewer than two
+ * parts were left, so the series itself was removed and `series` is null.
+ */
+export type RemovePulseFromSeriesResponse = {
+  __typename?: 'RemovePulseFromSeriesResponse'
+  dissolved: Scalars['Boolean']['output']
+  series?: Maybe<PulseSeriesView>
+  seriesId: Scalars['ID']['output']
 }
 
 /** Response when removing a member from a space. */
@@ -33012,6 +33131,31 @@ export type GetPulseDetailsWithContextQuery = {
       name: string
     }>
   }>
+}
+
+export type GetPulseSeriesQueryVariables = Exact<{
+  pulseId: Scalars['ID']['input']
+}>
+
+export type GetPulseSeriesQuery = {
+  __typename?: 'Query'
+  pulseSeries?: {
+    __typename?: 'PulseSeriesPosition'
+    seriesId: string
+    title?: string | null
+    position: number
+    total: number
+    previous?: {
+      __typename?: 'PulseSeriesPart'
+      id: string
+      title?: string | null
+    } | null
+    next?: {
+      __typename?: 'PulseSeriesPart'
+      id: string
+      title?: string | null
+    } | null
+  } | null
 }
 
 export type GetPulsesByContextQueryVariables = Exact<{
@@ -48748,6 +48892,79 @@ export const GetPulseDetailsWithContextDocument = {
   GetPulseDetailsWithContextQuery,
   GetPulseDetailsWithContextQueryVariables
 >
+export const GetPulseSeriesDocument = {
+  kind: 'Document',
+  definitions: [
+    {
+      kind: 'OperationDefinition',
+      operation: 'query',
+      name: { kind: 'Name', value: 'getPulseSeries' },
+      variableDefinitions: [
+        {
+          kind: 'VariableDefinition',
+          variable: {
+            kind: 'Variable',
+            name: { kind: 'Name', value: 'pulseId' },
+          },
+          type: {
+            kind: 'NonNullType',
+            type: { kind: 'NamedType', name: { kind: 'Name', value: 'ID' } },
+          },
+        },
+      ],
+      selectionSet: {
+        kind: 'SelectionSet',
+        selections: [
+          {
+            kind: 'Field',
+            name: { kind: 'Name', value: 'pulseSeries' },
+            arguments: [
+              {
+                kind: 'Argument',
+                name: { kind: 'Name', value: 'pulseId' },
+                value: {
+                  kind: 'Variable',
+                  name: { kind: 'Name', value: 'pulseId' },
+                },
+              },
+            ],
+            selectionSet: {
+              kind: 'SelectionSet',
+              selections: [
+                { kind: 'Field', name: { kind: 'Name', value: 'seriesId' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'title' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'position' } },
+                { kind: 'Field', name: { kind: 'Name', value: 'total' } },
+                {
+                  kind: 'Field',
+                  name: { kind: 'Name', value: 'previous' },
+                  selectionSet: {
+                    kind: 'SelectionSet',
+                    selections: [
+                      { kind: 'Field', name: { kind: 'Name', value: 'id' } },
+                      { kind: 'Field', name: { kind: 'Name', value: 'title' } },
+                    ],
+                  },
+                },
+                {
+                  kind: 'Field',
+                  name: { kind: 'Name', value: 'next' },
+                  selectionSet: {
+                    kind: 'SelectionSet',
+                    selections: [
+                      { kind: 'Field', name: { kind: 'Name', value: 'id' } },
+                      { kind: 'Field', name: { kind: 'Name', value: 'title' } },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  ],
+} as unknown as DocumentNode<GetPulseSeriesQuery, GetPulseSeriesQueryVariables>
 export const GetPulsesByContextDocument = {
   kind: 'Document',
   definitions: [

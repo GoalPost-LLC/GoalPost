@@ -81,6 +81,8 @@ function captionFor(node: Node): string {
   for (const c of candidates) {
     if (typeof c === 'string' && c.trim()) return c.trim()
   }
+  // An untitled series must not caption as its raw label (kb/07 Rule 1).
+  if (node.labels.includes('PulseSeries')) return 'Series'
   return node.labels[0] ?? 'Node'
 }
 
@@ -228,6 +230,23 @@ async function mapNodesToEnclosingSpaces(
       // anchors via HAS_RESONANCE.
       const r = await runRead(
         `MATCH (:PromiseWeave {id: $id})<-[:HAS_WEAVE]-(:FieldContext)<-[:HAS_CONTEXT]-(s:Space) RETURN collect(DISTINCT s.id) AS sids`,
+        { id }
+      )
+      const sids = (r.records[0]?.get('sids') as string[] | null) ?? []
+      for (const sid of sids) anchors.add(sid)
+      result.set(id, anchors)
+      continue
+    }
+
+    if (labels.includes('PulseSeries')) {
+      // ADR-022: a PulseSeries is anchored to its FieldContext's Space via the
+      // HAS_SERIES context edge ONLY — never through its parts, which could
+      // (in principle) also be held by a field in another Space. A series in
+      // a soft-deleted field (HAS_DELETED_CONTEXT) has no anchor and is
+      // dropped. Same Space as the GraphQL read in lib/pulse-series, but the
+      // canvas does not re-apply that read's live-part / two-part rules.
+      const r = await runRead(
+        `MATCH (:PulseSeries {id: $id})<-[:HAS_SERIES]-(:FieldContext)<-[:HAS_CONTEXT]-(s:Space) RETURN collect(DISTINCT s.id) AS sids`,
         { id }
       )
       const sids = (r.records[0]?.get('sids') as string[] | null) ?? []
@@ -404,6 +423,7 @@ const SEEKABLE_LABELS = [
   'Organization',
   'Community',
   'PromiseWeave',
+  'PulseSeries',
 ].join('|')
 
 async function fillInRelationships(

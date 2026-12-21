@@ -22,6 +22,7 @@ import type { BlobStore } from '@/lib/ingest/blob-store'
  *     (cross-context links must go too, or they dangle on live contexts)
  *   - ResonanceSuggestions, same two-way rule
  *   - PromiseWeaves anchored on the context
+ *   - PulseSeries anchored on the context (ADR-022)
  *   - Documents (graph node here, blob best-effort after commit — the same
  *     failure ordering as `handleDeleteDocument`: an orphan blob is safer
  *     than a dangling graph reference)
@@ -114,6 +115,15 @@ export async function purgeDeletedFieldContexts(
           MATCH (c:FieldContext {id: $contextId})
           WHERE c.deletedAt IS NOT NULL
             AND c.deletedAt < datetime() - duration({days: $retentionDays})
+          // Ordered pulse series anchored on the context (ADR-022). Nothing
+          // else can reach them once it is gone. Deleting the series node
+          // drops its HAS_PART edges; shared pulses that survive below are
+          // simply no longer parts of anything.
+          CALL (c) {
+            OPTIONAL MATCH (c)-[:HAS_SERIES]->(series:PulseSeries)
+            WITH collect(series) AS seriesNodes
+            FOREACH (s IN seriesNodes | DETACH DELETE s)
+          }
           // A pulse shared with ANY other still-existing context (live, or
           // soft-deleted but inside its own retention window) survives this
           // purge — it is hard-deleted with its LAST holding context, the

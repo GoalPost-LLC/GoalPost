@@ -1993,6 +1993,74 @@ type MoveFieldContextResponse
   moved: Boolean!
 }
 
+"""One part of an ordered pulse series (ADR-022). Pure payload."""
+type PulseSeriesPart
+  # Pure payload, NOT a node type — same guard as `FieldContextEdge`.
+  @query(read: false, aggregate: false)
+  @mutation(operations: [])
+  @subscription(events: []) {
+  id: ID!
+  title: String
+  """1-based rank among the series' live parts — not the stored position."""
+  position: Int!
+  """GoalPulse / ResourcePulse / StoryPulse / CarePulse / CoreValuePulse."""
+  pulseType: String!
+}
+
+"""
+An ordered pulse series (ADR-022): pulses that are parts of one piece of
+writing, in order — e.g. the sections of an imported blog post. Distinct from
+resonance: a series is structure set by a member or an importer, never
+proposed by AI. Pure payload; the PulseSeries node is written only by the
+custom series mutations.
+"""
+type PulseSeriesView
+  @query(read: false, aggregate: false)
+  @mutation(operations: [])
+  @subscription(events: []) {
+  seriesId: ID!
+  title: String
+  """Where the series came from (blog post URL / ActivityPub collection id)."""
+  sourceUrl: String
+  contextId: ID!
+  total: Int!
+  parts: [PulseSeriesPart!]!
+}
+
+"""
+A series seen from one of its parts — the read behind "Part N of M".
+`previous` / `next` are null at the ends.
+"""
+type PulseSeriesPosition
+  @query(read: false, aggregate: false)
+  @mutation(operations: [])
+  @subscription(events: []) {
+  seriesId: ID!
+  title: String
+  sourceUrl: String
+  contextId: ID!
+  """N in "Part N of M"."""
+  position: Int!
+  """M in "Part N of M"."""
+  total: Int!
+  previous: PulseSeriesPart
+  next: PulseSeriesPart
+  parts: [PulseSeriesPart!]!
+}
+
+"""
+Result of `removePulseFromSeries`. `dissolved` is true when fewer than two
+parts were left, so the series itself was removed and `series` is null.
+"""
+type RemovePulseFromSeriesResponse
+  @query(read: false, aggregate: false)
+  @mutation(operations: [])
+  @subscription(events: []) {
+  seriesId: ID!
+  dissolved: Boolean!
+  series: PulseSeriesView
+}
+
 # ============================================================================
 # PULSES (First-Class Citizens - The Write Path)
 # ============================================================================
@@ -3862,6 +3930,45 @@ type Mutation {
     contextId: ID!
     newParentContextId: ID
   ): MoveFieldContextResponse!
+
+  """
+  Link pulses of one FieldContext as an ordered series (ADR-022), in the
+  order given. Needs 2-200 distinct live pulses of that context, none already
+  part of a series. Optional `title` and `sourceUrl` (the blog post URL or
+  ActivityPub collection id an importer split it from).
+
+  Authorization (enforced server-side in the resolver): canEditContent on the
+  context's Space — owner, ADMIN or MEMBER. Writes an activity Log in the
+  same transaction.
+  """
+  createPulseSeries(
+    contextId: ID!
+    pulseIds: [ID!]!
+    title: String
+    sourceUrl: String
+  ): PulseSeriesView!
+
+  """
+  Add pulses to the end of a series, in the order given (ADR-022). Same
+  rules and authorization as createPulseSeries.
+  """
+  appendPulseSeriesParts(seriesId: ID!, pulseIds: [ID!]!): PulseSeriesView!
+
+  """
+  Put a series' parts in a new order (ADR-022). `pulseIds` must list every
+  current part exactly once. Authorization as createPulseSeries.
+  """
+  reorderPulseSeries(seriesId: ID!, pulseIds: [ID!]!): PulseSeriesView!
+
+  """
+  Take one pulse out of a series (ADR-022). The pulse itself is untouched.
+  If fewer than two parts would be left, the series is removed.
+  Authorization as createPulseSeries.
+  """
+  removePulseFromSeries(
+    seriesId: ID!
+    pulseId: ID!
+  ): RemovePulseFromSeriesResponse!
 }
 
 # ============================================================================
@@ -4120,4 +4227,12 @@ type Query {
   JWT user id (Cypher count, coerced with Number()). Backs the bell badge.
   """
   unreadNotificationCount: Int!
+
+  """
+  The ordered series (ADR-022) a pulse is a part of, for "Part N of M" with
+  previous / next links. Null when the pulse is in no series, the caller
+  cannot view the series' field (owner or any member, GUEST included), or
+  fewer than two live parts are left.
+  """
+  pulseSeries(pulseId: ID!): PulseSeriesPosition
 }
