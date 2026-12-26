@@ -59,6 +59,12 @@ export const ALLOWED_LABELS = [
   // subtype). Wraps a migrated care point so "show surrounding relationships"
   // has a starting point. Surfaced inside a FieldContext via HAS_WEAVE.
   'PromiseWeave',
+  // Ordered "Part N of M" container (ADR-022, GOAL-388). Reified like
+  // PromiseWeave, surfaced inside a FieldContext via HAS_SERIES. READ-ONLY for
+  // the assistant: it may show and mention series, but there is no assistant
+  // write tool for them — series are created and edited only through the
+  // GraphQL mutations in lib/pulse-series.
+  'PulseSeries',
 ] as const
 
 export type AllowedLabel = (typeof ALLOWED_LABELS)[number]
@@ -102,6 +108,11 @@ export const ALLOWED_RELATIONSHIPS = [
   'WEAVES',
   'WOVEN_FOR',
   'HAS_WEAVE',
+  // PulseSeries edges (ADR-022, GOAL-388). (FieldContext)-[:HAS_SERIES]->
+  // (PulseSeries)-[:HAS_PART {position}]->(FieldPulse). The series is anchored
+  // in its Space through HAS_SERIES only (execute.ts), never through a part.
+  'HAS_SERIES',
+  'HAS_PART',
   // Document provenance edges (GOAL-354). A document is a ResourcePulse with
   // resourceType 'document', attached to its field by the ordinary HAS_PULSE
   // edge; a pulse or person points at the document it was EXTRACTED_FROM; the
@@ -259,6 +270,25 @@ PromiseWeave { id, title, description, status, origin, createdAt, modifiedAt }
   - "origin" is who authored it: "user" (a member), "ai" (proposed by
     discovery, awaiting confirmation), or null (built by the migration).
 
+PulseSeries { id, title, sourceUrl, createdAt, modifiedAt }
+  - An ordered SERIES of pulses — "Part 1, Part 2, …" of one longer piece
+    (e.g. a blog post in several parts). Its own type, NOT a pulse subtype,
+    and NOT a resonance: a series is an explicit reading order a member set,
+    not a discovered similarity. Its human label is "title" (may be empty —
+    then call it "a series", never by id). "sourceUrl" is the original
+    location of the whole piece, when known.
+  - Surfaced inside a FieldContext via a HAS_SERIES context edge; each part is
+    reached by \`(s)-[hp:HAS_PART]->(p:FieldPulse)\`. Order parts by
+    \`hp.position\` ASCENDING. Stored positions can have GAPS after a part is
+    deleted, so never quote a stored position as "Part N" — count the parts in
+    order instead. Count only LIVE parts: skip a part whose \`deletedAt\` is
+    set or that its series' field no longer holds — require
+    \`EXISTS { (ctx)-[:HAS_PULSE]->(p) }\` where ctx is the series' FieldContext.
+    A series with fewer than two live parts is not a series; do not present it.
+  - When the user says "series", "parts", "part 2", "next part", "previous
+    part", "the rest of this piece", MATCH the \`:PulseSeries\` label — these
+    nodes are invisible to any query that omits it.
+
 FieldResonance { id, label, labelKey, description, createdAt } — semantic theme node, scoped to one Space.
   The named pattern (e.g. "Regenerative Commons") that many ResonanceLinks /
   ResonanceSuggestions share. Written once at discovery and reused, so it is the
@@ -310,6 +340,9 @@ ResourcePulse (source-backed) { id, sourceFilename, sourceMimeType, sourceSummar
 (PromiseWeave)-[:WEAVES]->(FieldPulse)     // the care point(s) it connects (1..n)
 (PromiseWeave)-[:WOVEN_FOR]->(Person)      // the person it concerns
 (PromiseWeave)-[:CREATED_BY]->(Person)     // authorship
+(FieldContext)-[:HAS_SERIES]->(PulseSeries)
+(PulseSeries)-[:HAS_PART {position}]->(FieldPulse)   // the parts, in reading order by position (1..M, may have gaps)
+(PulseSeries)-[:CREATED_BY]->(Person)      // who linked the parts
 (FieldContext)-[:HAS_PULSE]->(ResourcePulse) // WHERE sourceFilename IS NOT NULL — an uploaded/fetched source file attached to the field. A document is a Resource, reached by the ordinary pulse edge; do NOT filter it by resourceType
 (FieldPulse)-[:EXTRACTED_FROM]->(ResourcePulse) // the resource/goal/story pulse was extracted from this document — the "source document" for that pulse
 (Person)-[:EXTRACTED_FROM]->(ResourcePulse)     // a person the extractor surfaced from this document

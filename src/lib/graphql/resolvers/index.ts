@@ -10,6 +10,10 @@ import { fieldContextPeopleMutations } from './field-context-people-resolver'
 import { organizationMutations } from './organization-resolver'
 import { fieldContextMutations } from './field-context-resolver'
 import {
+  pulseSeriesMutations,
+  pulseSeriesQueries,
+} from './pulse-series-resolver'
+import {
   activityLogMutations,
   activityLogQueries,
 } from './activity-log-resolver'
@@ -185,6 +189,7 @@ const resolvers = {
     ...fieldContextPeopleMutations,
     ...organizationMutations,
     ...fieldContextMutations,
+    ...pulseSeriesMutations,
     ...spaceMembershipResolvers,
     ...activityLogMutations,
     ...documentMutations,
@@ -198,6 +203,7 @@ const resolvers = {
     ...activityLogQueries,
     ...documentQueries,
     ...notificationQueries,
+    ...pulseSeriesQueries,
   },
 }
 

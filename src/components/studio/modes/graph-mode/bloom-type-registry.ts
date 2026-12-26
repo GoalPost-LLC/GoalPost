@@ -183,6 +183,19 @@ export const BLOOM_NODE_TYPES: BloomTypeRow[] = [
     ],
   },
   {
+    // ADR-022 / GOAL-388. Only the assistant overlay paints series today —
+    // the native views have no series node — so the row decodes the overlay
+    // indigo and its light-mode repaint.
+    key: 'pulse-series',
+    label: 'Series',
+    kind: 'node',
+    swatch: {
+      dark: NODE_STYLE.PulseSeries.color,
+      light: lightColorFor(NODE_STYLE.PulseSeries.color),
+    },
+    colors: ov(NODE_STYLE.PulseSeries.color),
+  },
+  {
     key: 'organization',
     label: 'Organization',
     kind: 'node',

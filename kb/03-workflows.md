@@ -691,3 +691,42 @@ mocked from any contacts app. Agreed with the client on GOAL-382.
   the `contact-import` policy (120/hour).
 - Writes live in `src/lib/imports/contact-import-service.ts`; rows run
   sequentially so a contact listed twice in one file matches itself.
+
+## WF-15 — WordPress Import (FieldContext, ADR-023)
+
+**Actor:** Space owner, ADMIN or MEMBER of the field's Space (never GUEST)
+
+1. From the field's **Upload** menu, the member picks **Import from WordPress**,
+   chooses the target field (any field in this Space; defaults to the current
+   one), optionally ticks **Also import pages**, and chooses the export file
+   (WordPress: Tools → Export → All content).
+2. The browser reads the file and shows a **dry-run preview**: how many posts
+   will be imported, how many split into a series, how many pulses that makes,
+   every skipped kind with its count (drafts, private, scheduled, trashed,
+   password-protected, attachments, menu items, other types, pages when off),
+   the comments not imported, and the first five posts with how they split.
+   Nothing is written yet.
+3. **Import** sends the posts to `POST /api/import/wordpress` in batches (at
+   most 10 posts per request), with progress and a Stop button. The route
+   re-validates, gates on edit rights to the field, and re-plans each post from
+   its HTML.
+4. Per post, in one transaction: skip it if a live pulse in this field already
+   carries its key; otherwise create one `ResourcePulse` (`resourceType: 'blog
+   post'`) per part, `INITIATED_BY` the member, with the source properties in
+   ADR-023, and one activity Log. A post with two or more parts is then linked
+   as a `PulseSeries` via `createPulseSeries`.
+5. The results list every post (imported, already here, failed) with counts:
+   imported, split, already here, failed, not sent. Importing the same file
+   again continues an interrupted import without duplicating anything.
+
+### WF-15 implementation constraints
+
+- Code: `src/lib/imports/wxr/` (scanner, parser, HTML conversion, split
+  planner, write service), `src/app/api/import/wordpress/route.ts`,
+  `src/components/fields/import-wordpress-*.tsx` and `use-wxr-import.ts`.
+- The preview and the server use the same `planWxrPost`, so the preview shows
+  the split the import makes.
+- Comments are not imported in v1 (ADR-023); no commenter data is stored.
+- Test data: the fictional sample in `src/lib/imports/wxr/__fixtures__`, plus
+  the WordPress Theme Unit Test exports when `WXR_FIXTURE_DIR` points at a
+  folder holding `themeunittestdata.wordpress.xml` and `test-data.xml`.

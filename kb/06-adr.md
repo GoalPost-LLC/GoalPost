@@ -763,3 +763,261 @@ to provide.
   a split group rather than a repeated name.
 - `scripts/simulate-resonance-policy.mjs` reproduces the measured before/after
   against any environment and is the evidence behind the constants.
+
+---
+
+## ADR-022: Pulses Can Be Parts of an Ordered Pulse Series, Separate From Resonance
+
+**Context:** Blog import (WordPress WXR first, ActivityPub later) splits a long
+post into several pulses, one per section. Those pulses are parts of one piece
+of writing, in a fixed order, and a reader needs to move from one to the next.
+GoalPost had no structural pulse-to-pulse edge. The only link between two
+pulses was a `ResonanceLink`, which means "the AI found a meaning link, and a
+person confirmed it" (ADR-004): it is proposed, reviewed, unordered and about
+meaning, not about structure. Nested FieldContexts (ADR-017) and PromiseWeaves
+were the other candidates; neither has an order, and a weave is about care
+relationships. See "Splitting a long post into connected Pulses" in
+`docs/samples/wxr-sample.md` (on branch `docs/wxr-sample`, not yet merged to
+`dev` when this was written).
+
+**Decision:** A new reified node, `:PulseSeries`, holds an ordered list of
+pulses.
+
+```
+(FieldContext)-[:HAS_SERIES]->(PulseSeries)-[:HAS_PART {position}]->(FieldPulse)
+(PulseSeries)-[:CREATED_BY]->(Person)
+```
+
+The pulse view shows "Part N of M" with links to the previous and next part.
+All writes go through the custom GraphQL mutations `createPulseSeries`,
+`appendPulseSeriesParts`, `reorderPulseSeries` and `removePulseFromSeries`
+(`src/lib/pulse-series/pulse-series.ts`); the read is `pulseSeries(pulseId)`.
+The node is deliberately not a generated `@neo4j/graphql` type, so there is no
+generated nested-connect door around the rules below.
+
+**Why not resonances:** reusing `ResonanceLink` with a `NEXT_PART` label would
+make every importer write auto-confirmed links that skip the human review
+ADR-004 is built on, put structural edges into the resonance review queue, the
+degree cap (ADR-021) and the theme grouping, and still carry no order. The two
+meanings stay apart: a series says "these are parts of one thing, in this
+order"; a resonance says "these mean something to each other". Two parts of a
+series can still resonate, and discovery treats them like any other pulses.
+
+**Why a series node, not `NEXT` edges between pulses:** a chain of `NEXT`
+edges can fork or loop, needs a walk of the whole chain to say "Part 3 of 7",
+and needs several edges rewired to move one part. With one node and a
+`position` on each `HAS_PART` edge, a cycle cannot be expressed at all, M is a
+count, N is a rank, and a reorder rewrites one property per part. The node also
+gives the series somewhere to keep its own title and source.
+
+**ActivityPub fit:** a `PulseSeries` is the GoalPost side of an ActivityStreams
+`OrderedCollection` (or of the `context` an object points at): `HAS_PART`
+ordered by `position` is `orderedItems`, and `sourceUrl` on the series keeps the
+remote collection or post id so a re-import can find it. A self-thread (an
+author replying to their own post to continue it, "1/n") is a series too.
+Replies from other people (`inReplyTo` from someone else, and WordPress comment
+threads) are **not** a series: they form a tree, not a list, and will need their
+own reply edge when comments are imported. This ADR does not add that edge.
+
+**Rules:**
+
+- **One series per pulse, per Space.** Within a Space a pulse is a part of at
+  most one series, so "the next part" always has one answer. Creating or
+  appending fails with `already_in_series` if any requested pulse already
+  belongs to one there. A pulse shared into a field of another Space may also
+  be a part of a series in that Space: neither Space's series blocks or
+  reveals the other's, and each reader sees the series of a Space they can
+  view (the newest, if somehow both).
+- **A series has at least two parts.** `createPulseSeries` needs two or more
+  distinct pulses. Removing a part that would leave fewer than two dissolves
+  the series (the node and its edges go, a Log records it). A series that
+  drops below two live parts some other way (a pulse deleted elsewhere) is
+  hidden at once and dissolved, with a Log, the next time one of its pulses is
+  put in a series. At most 200 parts.
+- **Parts live in the series' FieldContext.** Every part must be a live pulse
+  (`deletedAt IS NULL`) with `HAS_PULSE` from the series' context. A pulse id
+  from another field or another Space matches nothing and the write fails with
+  `invalid_target`, so a series cannot cross a privacy boundary.
+  A part later moved out of the field stops counting at once (reads skip it)
+  and its edge is dropped by the series' next write, which frees the pulse.
+- **Who may write:** anyone who may edit content in the context's Space: the
+  owner, ADMIN or MEMBER (`canEditContent`, the FieldPulse CREATE/UPDATE row in
+  `kb/02-user-roles.md`). GUESTs cannot. Grouping and ordering pulses changes no
+  pulse's content and is fully reversible, so it follows the pulse *edit* rule,
+  not the narrower *delete* rule. A missing context or series and a forbidden
+  caller get the same `forbidden` answer, so existence does not leak.
+- **Who may read:** anyone who can view the series' context, guests included
+  (`canViewContent`). The read is anchored on `(Space)-[:HAS_CONTEXT]->`, so a
+  series in a soft-deleted field is invisible even when one of its pulses is
+  shared into a live field.
+- **Ordering and integrity:** positions are written as 1..M with no gaps or
+  duplicates by every write. `reorderPulseSeries` takes the complete new order
+  and fails with `invalid_input` unless it is exactly a permutation of the
+  current parts. Every write locks *before* checking the rules: create locks
+  the pulses it adds, append locks the series and the pulses it adds, reorder
+  and remove lock the series. So two concurrent writes cannot both pass the
+  "not already in a series" check or both claim position M+1. All checks run
+  before anything is written, so a rejected write changes nothing.
+- **Deleting a part:** pulses are deleted on several paths (generated
+  `delete*Pulses`, the assistant, context purge), and a `DETACH DELETE` just
+  drops the `HAS_PART` edge, leaving a gap in `position`. Reads therefore never
+  trust stored positions: N and M are the pulse's rank among the series' live
+  parts, ordered by position. A gap is invisible, and the next successful write
+  closes it (this compaction is not logged on its own: it removes nothing a
+  reader could see, and the write that runs it is logged). A series with fewer
+  than two live parts is not shown.
+- **Deleting the field:** soft delete hides the series with its context;
+  `purge-deleted-field-contexts` deletes it with the context after 90 days.
+- **Every write logs.** Each mutation writes an activity `Log` in the same
+  transaction, `LOGGED_FOR` the parts it touched, so the entry is as visible as
+  those pulses. Parts that are also held by a field in another Space are left
+  off `LOGGED_FOR`, and the metadata carries no pulse ids, so a Log never
+  reaches readers outside the series' Space.
+- **`sourceUrl` is an http(s) URL** (a blog post link or an ActivityPub id);
+  any other scheme is refused.
+
+**Consequences:**
+
+- New constraint `pulse_series_id` (PulseSeries.id UNIQUE) in
+  `scripts/init-db.js`, and `scripts/migrations/2026-12-pulse-series.cypher`
+  to issue it on an existing database (init-db wipes; see kb/05).
+- The assistant can see series, read-only (kb/07 Rule 9, GOAL-388).
+  `PulseSeries`, `HAS_SERIES` and `HAS_PART` are whitelisted and documented in
+  `schema-context.ts`, with an intent line in `generate.ts`. `node-style.ts`
+  paints series indigo and the Bloom legend has a "Series" row. `execute.ts`
+  anchors a series to its Space through `HAS_SERIES` only, never through a
+  part, so a series in another Space or in a soft-deleted field is dropped.
+  The assistant has no write tool for series, and the validator refuses any
+  write Cypher, so it may show and mention a series but never creates,
+  reorders or removes one. (Deleting a pulse through the assistant still drops
+  that pulse's `HAS_PART`; the series is then shown with one part fewer, or
+  hidden and later dissolved, as kb/05 describes.)
+- No authoring UI. The importer is the first writer; the pulse view only reads.
+- The native Bloom views do not draw series yet; only the assistant overlay does.
+
+---
+
+## ADR-023: WordPress Import Is Parsed in the Browser and Written in Small Idempotent Batches
+
+**Context:** Robert asked for a WordPress blog to come into GoalPost, and
+Jennifer will test with her family blog's full export (WordPress can only
+export the whole blog). A WordPress export (WXR) is one XML file: the site,
+its authors, categories and tags, then one `<item>` per post, page, image,
+draft and menu link, with each post's HTML body and comments inside it.
+Long posts should arrive as several connected pulses, using the ordered
+`PulseSeries` from ADR-022. Field notes on the format are in
+`docs/samples/wxr-sample.md` (branch `docs/wxr-sample`). JD has not yet decided
+the product defaults below; this ADR states the ones v1 ships with, and each
+lives in one constant (`src/lib/imports/wxr/wxr-import.ts`) so it is a one-line
+change.
+
+**Decision:** the browser reads the export, previews it and sends the chosen
+posts to `POST /api/import/wordpress` in batches of at most 10 posts and about
+2.5 MB. The route authenticates, rate-limits (`wordpress-import`, 300
+batches/hour, fail-open like `contact-import`), re-validates every post, gates on
+`canEditContent` for the field, and re-plans every post from its HTML. Nothing
+the browser computed is trusted. Each post is one write transaction. A post that
+splits is then linked through `createPulseSeries`, the only series write path.
+This is the contact import's shape (WF-14), not the article import's job queue
+(ADR-019).
+
+**Why not the job queue:** ADR-019 keeps the uploaded rows on the job node.
+A whole blog can be tens of MB of HTML, far past what belongs on one Neo4j
+property, and the request that would carry it to the server is capped at
+4.5 MB by Vercel anyway. Chunking in the browser keeps every request small and
+well inside `maxDuration` (graph writes only, no fetching, no model calls).
+Batches are idempotent, so a closed tab, a failed batch or a 429 is recovered by
+importing the same file again: what landed is skipped by key and the rest
+continues. The cost is that the member keeps the dialog open while it runs; the
+dialog shows progress and a Stop button.
+
+**Defaults (v1):**
+
+- **Who and where.** A Space owner, ADMIN or MEMBER (never GUEST) imports one
+  file into a field they choose from the fields of the Space the dialog was
+  opened in. The entry is **Import from WordPress** in the field's **Upload**
+  menu.
+- **What is imported.** Published posts only. Pages are opt-in ("Also import
+  pages", off by default). Drafts, pending, private, scheduled and trashed
+  items, password-protected posts, attachments, menu items and every other
+  post type are skipped and counted by kind in the preview.
+- **Pulse type.** `ResourcePulse` with `resourceType: 'blog post'` (kb/05 already
+  names "blog post" as an expected resource type). A family blog post is often
+  a story, so `StoryPulse` was the alternative; it was not chosen because
+  StoryPulse has no `sourceUrl`/`location`-as-source pair, and the original
+  post link is the one thing every imported pulse must keep. Change
+  `WXR_PULSE_TYPE` to switch.
+- **Authorship and source.** Pulses are `INITIATED_BY` the importing member.
+  The WordPress author's display name, the publication date (GMT), the post
+  URL, categories and tags are kept on each pulse as source properties:
+  `sourceUrl` and `location` (the post URL, shown and clickable), `time`
+  (YYYY-MM-DD), and graph-only `sourceAuthorName`, `sourcePublishedAt`,
+  `sourceCategories`, `sourceTags`, `importSource = 'wordpress'`. No Person is
+  created for a WordPress author, and categories and tags become no new
+  node: there is no existing GoalPost concept they map onto cleanly.
+- **Splitting.** A post with less than 3,000 characters of text stays one
+  pulse. A longer post with at least two headings at its shallowest heading
+  level is split at those headings; the text before the first heading opens
+  part 1, which keeps the post title; later parts are titled
+  "Post title — Heading". A section under 600 characters joins the part before
+  it. No part is longer than 15,000 characters: a longer section, or a long
+  post with no headings, continues in a "(continued)" part at a paragraph
+  break. Two or more parts become one `PulseSeries` titled after the post,
+  with the post URL as its `sourceUrl` (`WXR_SPLIT`).
+- **Body format.** Pulse bodies are plain text (rendered by `LinkifiedText`),
+  so the HTML is converted, not stored: Gutenberg comments, scripts, styles,
+  forms and every tag are removed; links become "text (url)"; images become
+  "[Image: alt] url" and are never downloaded or re-hosted; only http(s) and
+  mailto URLs survive. Shortcodes are flattened: `[caption]` and `[embed]` keep
+  their content, `[gallery]` becomes a note, media shortcodes become their
+  link, and other plugin shortcodes are dropped. Inline `data:` images are
+  dropped before sending.
+- **Comments are left out of v1.** ADR-022 says replies form a tree, not a list,
+  and need their own reply edge, which does not exist yet. The preview counts
+  them as not imported. Commenters' names, emails and IPs are never read into a
+  record, sent or stored.
+- **Idempotency.** Each post's key is `wxr:<guid>|<post id>` (GUID and post id
+  are both permanent in WordPress; the post id is included because copied
+  posts can share a GUID, as two pairs do in the Theme Unit Test data). It is
+  stored as `wxrImportKey` on every part (with `wxrPart` = 1..N), and a post
+  whose key is already on a live pulse in the target field is skipped. The
+  check runs after a lock on the field, so two imports into one field cannot
+  both pass it. Keys are per field: the same post may be imported into two
+  fields on purpose. A post whose parts exist but whose series is missing (a
+  series write that failed) is linked on re-import.
+- **Safety.** The file is read by a small purpose-built scanner
+  (`wxr-xml.ts`) that refuses any `<!DOCTYPE>` or `<!ENTITY>`, so there is no
+  XXE and no entity expansion; only the five predefined entities and numeric
+  references are decoded. Every pass is linear. Limits: 100 MB per file in the
+  browser (WordPress splits bigger sites), 2 MB of HTML per post, 10 posts and
+  4.4 MB per request, nesting depth 64.
+- **Logging.** Every post write creates one activity `Log`
+  (`metadata.source = 'wordpress-import'`) `LOGGED_FOR` its pulses and
+  `CREATED_BY` the member, in the same transaction. The series write logs
+  itself (ADR-022).
+- **Embeddings and resonance.** Nothing extra: imported pulses have no
+  embedding and are picked up by the nightly sweep like any other new pulse
+  (ADR-008, WF-05). The import makes no model calls, so a large blog costs no
+  spend at import time.
+
+**Consequences:**
+
+- No constraint: the import key is unique per field, not globally, so it is
+  enforced by the locked check. One new sparse index, `pulse_wxr_import_key`
+  on `FieldPulse.wxrImportKey`, keeps that check from scanning the whole field
+  (`scripts/init-db.js`, and `scripts/migrations/2026-12-wxr-import-key-index.cypher`
+  for existing databases). The new properties are graph-only; none is in the
+  GraphQL SDL.
+- A newer export of the same blog imports only the posts that are new. An
+  edited post is not updated (its key already exists); updating on re-import is
+  a possible follow-up. A post the member deleted in GoalPost comes back if the
+  same file is imported again, because only live pulses count as "already
+  here". That is deliberate for v1 (re-importing is how a member restores a
+  post) and is a product call to revisit if it surprises people.
+- A post too long for one series (more than 200 parts, about 3 million
+  characters) is cut off: its last part says the rest is in the original post.
+  Categories and tags are capped at 50 each and every field is clipped to the
+  route's limits in the browser, so one unusual post cannot get a batch
+  refused.
+- Jennifer's whole-blog export is read in one go by the browser. A very large
+  file (tens of MB) takes a few seconds to preview and minutes to import.

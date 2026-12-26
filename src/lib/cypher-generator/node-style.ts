@@ -58,6 +58,9 @@ export const NODE_STYLE = {
   // reified connector nodes) but with a distinct fuchsia hue so the two are
   // tellable apart on the canvas.
   PromiseWeave: { color: '#f0abfc', size: 22 },
+  // Ordered series of pulses (ADR-022) — indigo, so it reads as a connector
+  // sibling of ResonanceLink/PromiseWeave without sharing either hue.
+  PulseSeries: { color: '#a5b4fc', size: 22 },
   // Uploaded source document — slate/steel hue, distinct from the pulses it
   // was extracted into. Captioned by filename (see captionFor in execute.ts).
   SpaceMembership: { color: '#cbd5e1', size: 18 },
@@ -144,6 +147,7 @@ export const LIGHT_NODE_COLOR: Record<string, string> = {
   '#d8b4fe': '#9e45fd', // ResonanceLink
   '#e9d5ff': '#ab5eff', // FieldResonance
   '#f0abfc': '#ca08eb', // PromiseWeave
+  '#a5b4fc': '#6366f1', // PulseSeries
   '#cbd5e1': '#6583a6', // SpaceMembership / unknown-label fallback
 }
 

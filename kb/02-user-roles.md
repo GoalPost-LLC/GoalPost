@@ -290,6 +290,7 @@ Authorization cascades Space → FieldContext → FieldPulse. The `@authorizatio
 | WeSpace        | Owner or any member                | Owner, ADMIN, or MEMBER             | Owner only                              |
 | FieldContext   | Inherits from parent Space         | Owner, ADMIN, or MEMBER             | Owner or ADMIN                          |
 | FieldPulse     | Inherits from parent FieldContext  | Owner, ADMIN, or MEMBER             | Creator (either author edge — `createdBy` or `initiatedBy`), ADMIN, or owner |
+| PulseSeries    | Inherits from parent FieldContext (GUEST included) | Owner, ADMIN, or MEMBER (create / append / reorder / remove a part) | — (dissolved when fewer than two parts remain; purged with its field) |
 
 ### MeSpace → WeSpace auto-conversion
 
