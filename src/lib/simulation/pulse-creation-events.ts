@@ -58,6 +58,11 @@ export interface OpenAddSpaceMembersModalDetail {
 export interface OpenImportArticlesModalDetail {
   /** FieldContext.id the caller expects the import to attach to. */
   fieldContextId: string
+  /**
+   * Files the member already picked elsewhere (the WordPress dialog hands a
+   * folder / .jsonl export over this way), read as soon as the modal opens.
+   */
+  files?: File[]
 }
 
 /** Emit a request to open the create-pulse modal for `fieldContextId`. */
@@ -113,12 +118,15 @@ export function onOpenAddFieldContextModal(
 }
 
 /** Emit a request to open the bulk import-articles modal for `fieldContextId`. */
-export function emitOpenImportArticlesModal(fieldContextId: string): void {
+export function emitOpenImportArticlesModal(
+  fieldContextId: string,
+  files?: File[]
+): void {
   if (typeof window === 'undefined') return
   if (!fieldContextId) return
   window.dispatchEvent(
     new CustomEvent<OpenImportArticlesModalDetail>(OPEN_IMPORT_ARTICLES_EVENT, {
-      detail: { fieldContextId },
+      detail: { fieldContextId, files },
     })
   )
 }

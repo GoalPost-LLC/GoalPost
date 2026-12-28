@@ -69,6 +69,8 @@ interface ImportArticlesModalProps {
    * way, and without this it would learn about the job only on close.
    */
   onJobQueued: () => void
+  /** Files picked in the WordPress dialog and handed over, read on open. */
+  initialFiles?: File[] | null
 }
 
 export function ImportArticlesModal({
@@ -77,6 +79,7 @@ export function ImportArticlesModal({
   onClose,
   onImported,
   onJobQueued,
+  initialFiles,
 }: ImportArticlesModalProps) {
   const {
     hasPreview,
@@ -108,6 +111,16 @@ export function ImportArticlesModal({
    */
   const [supersededJobId, setSupersededJobId] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
+
+  // Read a handed-over pick once. The modal is unmounted while closed, so a
+  // ref is enough to keep a re-render from reading the same files twice.
+  const handedOverRef = useRef<File[] | null>(null)
+  useEffect(() => {
+    if (!isOpen || !initialFiles?.length) return
+    if (handedOverRef.current === initialFiles) return
+    handedOverRef.current = initialFiles
+    void selectFiles(initialFiles)
+  }, [isOpen, initialFiles, selectFiles])
 
   // Keep Tab / Shift+Tab inside the dialog and move focus into it on open —
   // WAI-ARIA modal dialog pattern, same hook EntityInfoDrawer / PersonPanel use.
