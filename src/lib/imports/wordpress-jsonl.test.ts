@@ -1,6 +1,7 @@
 import { MAX_ARTICLE_IMPORT_ROWS, parseArticleRows } from './article-import'
 import {
   MAX_IMPORT_FILE_BYTES,
+  MAX_WORDPRESS_FILE_BYTES,
   mapWordPressExport,
   selectArticleImportFiles,
   splitIntoParts,
@@ -100,13 +101,19 @@ describe('selectArticleImportFiles', () => {
     expect(selection.kind).toBe('wordpress')
   })
 
-  it('applies the 5 MB limit to the posts file itself', () => {
+  it('applies the 25 MB limit to the posts file itself', () => {
+    expect(MAX_WORDPRESS_FILE_BYTES).toBe(25 * 1024 * 1024)
+    // Over the spreadsheet's 5 MB is fine for a posts file.
+    expect(
+      selectArticleImportFiles([file('posts.jsonl', MAX_IMPORT_FILE_BYTES + 1)])
+        .kind
+    ).toBe('wordpress')
     const selection = selectArticleImportFiles([
-      file('posts.jsonl', MAX_IMPORT_FILE_BYTES + 1),
+      file('posts.jsonl', MAX_WORDPRESS_FILE_BYTES + 1),
     ])
     expect(selection.kind).toBe('error')
     if (selection.kind !== 'error') return
-    expect(selection.message).toContain('5 MB')
+    expect(selection.message).toContain('the limit for a posts file is 25 MB')
   })
 
   it('still caps a spreadsheet at 5 MB', () => {
@@ -124,8 +131,8 @@ describe('selectArticleImportFiles', () => {
     )
     const selection = selectArticleImportFiles([
       file('posts.jsonl'),
-      file('dump.jsonl', MAX_IMPORT_FILE_BYTES + 1),
-      file('posts-2019.jsonl', MAX_IMPORT_FILE_BYTES + 1),
+      file('dump.jsonl', MAX_WORDPRESS_FILE_BYTES + 1),
+      file('posts-2019.jsonl', MAX_WORDPRESS_FILE_BYTES + 1),
       file('manifest.json'),
     ])
     expect(selection.kind).toBe('wordpress')

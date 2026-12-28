@@ -21,17 +21,17 @@ import { ARTICLE_FIELD_LIMITS } from './article-import'
  */
 
 /**
- * Client-side sanity cap on each file we actually read — the spreadsheet, or a
- * WordPress posts file. Files that are skipped (media, comments) never count.
+ * Client-side sanity cap on the spreadsheet. Files that are skipped (media,
+ * comments) never count toward any cap.
  */
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024
 
 /**
- * The same cap for a WordPress posts file, kept as its own constant: a posts
- * file carries every post's full body, so this is the number to raise if real
- * exports turn out to need it. Reading is one `file.text()` in the browser.
+ * The cap for a WordPress posts file — higher than the spreadsheet's because a
+ * posts file carries every post's full body, so a few hundred posts pass 5 MB.
+ * It is only ever read in the browser (one `file.text()`), never uploaded.
  */
-export const MAX_WORDPRESS_FILE_BYTES = MAX_IMPORT_FILE_BYTES
+export const MAX_WORDPRESS_FILE_BYTES = 25 * 1024 * 1024
 
 /** Long enough to embed meaningfully, short enough to stay a lead. */
 const DESCRIPTION_CHARS = 1000
@@ -169,7 +169,7 @@ export function selectArticleImportFiles<T extends PickedFileInfo>(
   if (postsCandidates === 0 && oversizedPosts) {
     return {
       kind: 'error',
-      message: `${oversizedPosts.name} is ${megabytes(oversizedPosts.size)} — the limit for a posts file is 5 MB. Export the blog in smaller pieces (by year, for example) and import them one at a time.`,
+      message: `${oversizedPosts.name} is ${megabytes(oversizedPosts.size)} — the limit for a posts file is 25 MB. Export the blog in smaller pieces (by year, for example) and import them one at a time.`,
     }
   }
   if (postsCandidates === 0) {

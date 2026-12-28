@@ -380,7 +380,8 @@ rather than on Redis, and `kb/04-state-machines.md` for the status machine.
    supports folder picking) or multi-selects its `.jsonl` files (*Choose
    files*). `wordpress-jsonl.ts` decides by file name which files to open —
    posts files, plus a users file for author names; pages, comments and media
-   are never read, so the 5 MB cap applies to the posts file alone — and maps
+   are never read, and a posts file may be up to 25 MB (the spreadsheet stays
+   at 5 MB; both are read in the browser only) — and maps
    each published post (REST-API or database-column shape) to the same row a
    sheet would give: title, author, date, `url` = the post's link,
    `description` = its excerpt. Drafts, private and password-protected posts
