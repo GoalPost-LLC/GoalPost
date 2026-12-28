@@ -10,6 +10,8 @@ import {
 import type { PlannedWxrPost } from '@/lib/imports/wxr/wxr-plan'
 import type { WxrCommentCounts } from '@/lib/imports/wxr/wxr-parser'
 import { CountChip } from './import-contacts-panels'
+import { collectDroppedFiles } from './collect-dropped-files'
+import { CHOOSE_BUTTON_CLASS, canPickFolders } from './import-articles-picker'
 
 /**
  * Presentational pieces of the WordPress import dialog (ADR-023): the file
@@ -18,11 +20,11 @@ import { CountChip } from './import-contacts-panels'
  * 400-line component budget.
  */
 
-export function WordPressPicker({ onFileSelected }: { onFileSelected: (file: File | null) => void }) {
+export function WordPressPicker({ onFilesSelected }: { onFilesSelected: (files: File[]) => void }) {
   const [isDragging, setIsDragging] = useState(false)
+  const [folderPick] = useState(canPickFolders)
   return (
-    <label
-      htmlFor="import-wordpress-file"
+    <div
       onDragEnter={(event) => {
         event.preventDefault()
         setIsDragging(true)
@@ -38,31 +40,71 @@ export function WordPressPicker({ onFileSelected }: { onFileSelected: (file: Fil
       onDrop={(event) => {
         event.preventDefault()
         setIsDragging(false)
-        onFileSelected(event.dataTransfer.files?.[0] ?? null)
+        // Folder-aware: a dropped export folder is walked, not read as one file.
+        void collectDroppedFiles(event.dataTransfer).then(onFilesSelected)
       }}
-      className={`shrink-0 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 sm:py-8 text-center transition-colors cursor-pointer hover:border-gp-primary ${
+      className={`shrink-0 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 sm:py-8 text-center transition-colors ${
         isDragging ? 'border-gp-primary bg-gp-primary/10 dark:bg-gp-primary/15' : 'border-gp-glass-border bg-gp-glass-bg/40'
       }`}
     >
-      <span className={`material-symbols-outlined text-3xl transition-colors ${isDragging ? 'text-gp-primary' : 'text-gp-ink-muted'}`}>
+      <span
+        className={`material-symbols-outlined text-3xl transition-colors ${isDragging ? 'text-gp-primary' : 'text-gp-ink-muted'}`}
+        aria-hidden="true"
+      >
         rss_feed
       </span>
       <span className="text-sm text-gp-ink-strong font-medium">
-        {isDragging ? 'Drop to read the export' : 'Drag your WordPress export here, or click to choose'}
+        {isDragging ? 'Drop to read the export' : 'Drag your WordPress export here, or choose it'}
       </span>
-      <span className="text-xs text-gp-ink-muted">The .xml file from Tools → Export → All content</span>
-      <input
-        id="import-wordpress-file"
-        type="file"
-        aria-label="Choose a WordPress export file"
-        accept=".xml,application/xml,text/xml"
-        className="sr-only"
-        onChange={(event) => {
-          onFileSelected(event.target.files?.[0] ?? null)
-          event.target.value = ''
-        }}
-      />
-    </label>
+
+      {/* No `accept` on either input, on purpose. A file picker greys out
+          anything outside `accept` — which is how an export that arrived as a
+          .zip, a folder or .jsonl files could not be chosen here at all. What
+          was picked is checked by name afterwards instead. */}
+      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <label className={CHOOSE_BUTTON_CLASS}>
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            description
+          </span>
+          Choose files
+          <input
+            id="import-wordpress-file"
+            type="file"
+            multiple
+            className="sr-only"
+            onChange={(event) => {
+              onFilesSelected(Array.from(event.target.files ?? []))
+              event.target.value = ''
+            }}
+          />
+        </label>
+        {folderPick && (
+          <label className={CHOOSE_BUTTON_CLASS}>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              folder_open
+            </span>
+            Choose folder
+            <input
+              id="import-wordpress-folder"
+              type="file"
+              multiple
+              className="sr-only"
+              // React has no typed prop for folder picking; the attribute is
+              // what turns the picker into a folder chooser.
+              ref={(node) => node?.setAttribute('webkitdirectory', '')}
+              onChange={(event) => {
+                onFilesSelected(Array.from(event.target.files ?? []))
+                event.target.value = ''
+              }}
+            />
+          </label>
+        )}
+      </div>
+
+      <span className="text-xs text-gp-ink-muted">
+        The .xml file from Tools → Export → All content, or an export that came as a .zip, a folder or .jsonl files.
+      </span>
+    </div>
   )
 }
 

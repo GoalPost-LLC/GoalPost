@@ -13,6 +13,8 @@ import {
   type WxrPostInput,
   type WxrSkipReason,
 } from '@/lib/imports/wxr/wxr-import'
+import { describeZipFailure, expandZipFiles } from '@/lib/imports/expand-zip-files'
+import { routeWordPressPick } from '@/lib/imports/wordpress-pick-route'
 import { ContactsImporting } from './import-contacts-panels'
 import { CONTACT_SELECT_CLASS } from './import-contacts-link-select'
 import { WordPressPicker, WordPressPreview, WordPressResults } from './import-wordpress-panels'
@@ -71,9 +73,21 @@ interface ImportWordPressModalProps {
   onClose: () => void
   /** Called after an import attempt — the caller refetches the field. */
   onImported: () => void
+  /**
+   * The member picked an export that is not one .xml file — a folder of
+   * .jsonl files, usually. Those go through Import articles, so the pick is
+   * handed over rather than refused.
+   */
+  onHandOffToArticles: (files: File[]) => void
 }
 
-export function ImportWordPressModal({ isOpen, fieldContextId, onClose, onImported }: ImportWordPressModalProps) {
+export function ImportWordPressModal({
+  isOpen,
+  fieldContextId,
+  onClose,
+  onImported,
+  onHandOffToArticles,
+}: ImportWordPressModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const primaryActionRef = useRef<HTMLButtonElement>(null)
   const readSessionRef = useRef(0)
@@ -192,6 +206,34 @@ export function ImportWordPressModal({ isOpen, fieldContextId, onClose, onImport
     [reset]
   )
 
+  /**
+   * Whatever was picked or dropped: one .xml is read here; a .zip is opened
+   * first; a folder or .jsonl export is handed to Import articles.
+   */
+  const handleFilesSelected = useCallback(
+    async (chosen: File[]) => {
+      if (chosen.length === 0) return
+      setPickError(null)
+      let picked: File[]
+      setIsReading(true)
+      try {
+        picked = await expandZipFiles(chosen)
+      } catch (zipError) {
+        setPickError(describeZipFailure(zipError))
+        return
+      } finally {
+        setIsReading(false)
+      }
+      const route = routeWordPressPick(picked)
+      if (route.kind === 'xml') void handleFileSelected(route.file)
+      // Handed over as chosen (still zipped), so Import articles names the
+      // pick the way the member saw it.
+      else if (route.kind === 'articles') onHandOffToArticles(chosen)
+      else setPickError(route.message)
+    },
+    [handleFileSelected, onHandOffToArticles]
+  )
+
   useEffect(() => {
     if (!isOpen) return
     const onKey = (event: KeyboardEvent) => {
@@ -271,7 +313,7 @@ export function ImportWordPressModal({ isOpen, fieldContextId, onClose, onImport
               Bring a blog into this Space. Each published post becomes a pulse; a long post is split at its headings
               into parts linked as a series. You will see a preview before anything is imported.
             </p>
-            <WordPressPicker onFileSelected={handleFileSelected} />
+            <WordPressPicker onFilesSelected={(files) => void handleFilesSelected(files)} />
           </div>
         )}
 

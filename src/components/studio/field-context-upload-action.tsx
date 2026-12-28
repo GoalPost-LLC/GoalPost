@@ -345,6 +345,15 @@ export const FieldContextUploadAction: FC = () => {
             setWordpressFieldContextId(null)
             refocusTrigger()
           }}
+          // A folder / .jsonl export belongs to Import articles: close this
+          // dialog and open that one on the same pick. The field page owns
+          // that modal, so it travels on the same event the menu item uses.
+          onHandOffToArticles={(files) => {
+            const fieldContextId = wordpressFieldContextId
+            setWordpressFieldContextId(null)
+            awaitingImportCloseRef.current = true
+            emitOpenImportArticlesModal(fieldContextId, files)
+          }}
           // New pulses (and series) land in the field page's Pulses section.
           onImported={() => {
             void apolloClient.refetchQueries({

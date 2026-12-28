@@ -52,7 +52,7 @@ interface ImportArticlesPickerProps {
   isReading: boolean
 }
 
-const CHOOSE_BUTTON_CLASS =
+export const CHOOSE_BUTTON_CLASS =
   'inline-flex items-center justify-center gap-1.5 rounded-lg border border-gp-glass-border bg-gp-surface-strong px-4 py-2 text-sm font-medium text-gp-ink-strong dark:text-white transition-colors cursor-pointer hover:border-gp-primary focus-within:border-gp-primary focus-within:ring-2 focus-within:ring-gp-primary/40 has-disabled:opacity-50 has-disabled:cursor-not-allowed'
 
 /**
@@ -60,7 +60,7 @@ const CHOOSE_BUTTON_CLASS =
  * browsers cannot, and showing a button that opens an ordinary file picker
  * would promise something it does not do — "Choose files" still works there.
  */
-function canPickFolders(): boolean {
+export function canPickFolders(): boolean {
   return (
     typeof document !== 'undefined' &&
     'webkitdirectory' in document.createElement('input')
@@ -183,8 +183,8 @@ export function ImportArticlesPicker({
         </div>
 
         <span className="text-xs text-gp-ink-muted">
-          A spreadsheet (.csv or .xlsx), or a WordPress export: the unzipped
-          folder, or its .jsonl files. Only blog posts are read — pages,
+          A spreadsheet (.csv or .xlsx), or a WordPress export: the .zip, the
+          unzipped folder, or its .jsonl files. Only blog posts are read — pages,
           comments and media are left alone, and nothing is saved until you
           confirm. Up to {MAX_ARTICLE_IMPORT_ROWS} articles per import; a bigger
           blog is split into parts.
