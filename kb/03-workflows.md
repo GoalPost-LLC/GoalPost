@@ -375,6 +375,24 @@ rather than on Redis, and `kb/04-state-machines.md` for the status machine.
    per-row validation happen **in the browser** (`article-import.ts`), so the
    preview step can show exactly what will and will not import.
 
+   **A WordPress export is accepted in place of the spreadsheet**: the member
+   picks the unzipped export folder (*Choose folder*, where the browser
+   supports folder picking) or multi-selects its `.jsonl` files (*Choose
+   files*). `wordpress-jsonl.ts` decides by file name which files to open —
+   posts files, plus a users file for author names; pages, comments and media
+   are never read, so the 5 MB cap applies to the posts file alone — and maps
+   each published post (REST-API or database-column shape) to the same row a
+   sheet would give: title, author, date, `url` = the post's link,
+   `description` = its excerpt. Drafts, private and password-protected posts
+   are left out and counted. Posts whose author cannot be resolved are held
+   back until the member names an author in the preview. From there on it is
+   the same preview, queue and worker. This is distinct from WF-15 (the `.xml`
+   WXR import), which stores the post bodies themselves.
+
+   More valid rows than one import takes (300) are split into parts, newest
+   first; the member imports one part per pass through the modal, so each job
+   still goes through the confirm step, the rate limit and the in-flight cap.
+
    **Two entry points open the same modal**, both gated on `canEditContent`:
    - The **bottom floating canvas action bar** → the **Upload** dropdown →
      **Import articles** (`field-context-upload-action.tsx`, GOAL-327). This is

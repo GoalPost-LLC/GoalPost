@@ -3,15 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
-import {
-  MAX_ARTICLE_IMPORT_ROWS,
-  isArticleImportInFlight,
-  parseArticleRows,
-  validateArticleTemplateHeaders,
-  type ArticleImportRowInput,
-  type ArticleRowError,
-} from '@/lib/imports/article-import'
-import { parseSpreadsheetArrayBuffer } from '@/lib/imports/article-sheet-parser'
+import { isArticleImportInFlight } from '@/lib/imports/article-import'
 import {
   ImportArticlesResults,
   PreviewRowCard,
@@ -22,13 +14,19 @@ import {
   ImportArticlesProgress,
   ImportArticlesRecovering,
 } from './import-articles-progress'
+import {
+  ImportPartPicker,
+  WordPressImportNotes,
+} from './import-articles-source-notes'
 import { useArticleImportJob } from './use-article-import-job'
 import { useArticleImportJobList } from './use-article-import-job-list'
+import { useArticleImportSelection } from './use-article-import-selection'
 
 /**
  * GOAL-317 — spreadsheet-driven bulk upload of articles as pulses.
  *
- * Four steps: pick a .csv/.xlsx → preview parsed rows + validation issues (the
+ * Four steps: pick a .csv/.xlsx, or a WordPress export as a folder or its
+ * .jsonl files (`use-article-import-selection.ts`) → preview parsed rows + validation issues (the
  * human-in-the-loop gate — nothing is written until the member confirms) →
  * queued/importing progress → per-row results. Parsing happens client-side;
  * the confirm step POSTs typed rows to /api/import/articles.
@@ -59,9 +57,6 @@ import { useArticleImportJobList } from './use-article-import-job-list'
  * as `EntityInfoDrawer` being hoisted to the canvas-host level.
  */
 
-/** Client-side sanity cap on the sheet itself — rows are capped separately. */
-const MAX_SHEET_BYTES = 5 * 1024 * 1024
-
 interface ImportArticlesModalProps {
   isOpen: boolean
   fieldContextId: string
@@ -83,11 +78,23 @@ export function ImportArticlesModal({
   onImported,
   onJobQueued,
 }: ImportArticlesModalProps) {
-  const [hasPreview, setHasPreview] = useState(false)
-  const [fileName, setFileName] = useState('')
-  const [validRows, setValidRows] = useState<ArticleImportRowInput[]>([])
-  const [rowErrors, setRowErrors] = useState<ArticleRowError[]>([])
-  const [pickError, setPickError] = useState<string | null>(null)
+  const {
+    hasPreview,
+    isReading,
+    sourceName,
+    validRows,
+    rowErrors,
+    pickError,
+    parts,
+    partIndex,
+    setPartIndex,
+    rowsToImport,
+    wordPress,
+    selectFiles,
+    applyFallbackAuthor,
+    backToPick,
+    reset: resetSelection,
+  } = useArticleImportSelection()
   /**
    * The running import the member has chosen to step past in order to queue
    * another sheet (GOAL-357). Holding the job *id* rather than a boolean is
@@ -141,8 +148,12 @@ export function ImportArticlesModal({
   // the parsed rows rather than the headers because that is what actually
   // reached the import: a column present but empty on every row behaves
   // identically and should read the same way.
+  // A WordPress post's own address IS the page a member should open, so the
+  // notice would only be noise there.
   const lacksSourceUrlColumn =
-    validRows.length > 0 && validRows.every((candidate) => !candidate.sourceUrl)
+    !wordPress &&
+    validRows.length > 0 &&
+    validRows.every((candidate) => !candidate.sourceUrl)
 
   const inFlight = job !== null && isArticleImportInFlight(job.status)
   // Everything else this member has running here. Excluding the tracked job by
@@ -175,14 +186,10 @@ export function ImportArticlesModal({
           : 'pick'
 
   const reset = useCallback(() => {
-    setHasPreview(false)
-    setFileName('')
-    setValidRows([])
-    setRowErrors([])
-    setPickError(null)
+    resetSelection()
     setSupersededJobId(null)
     clear()
-  }, [clear])
+  }, [clear, resetSelection])
 
   const handleClose = useCallback(() => {
     if (isSubmitting) return
@@ -223,59 +230,11 @@ export function ImportArticlesModal({
    * rather than picking a winner.
    */
   const handleSubmit = useCallback(async () => {
-    const threadId = await submit(validRows)
+    const threadId = await submit(rowsToImport)
     setListRefreshKey((key) => key + 1)
     onJobQueued()
     if (threadId) onClose()
-  }, [onClose, onJobQueued, submit, validRows])
-
-  const handleFileSelected = useCallback(async (picked: File | null) => {
-    if (!picked) return
-    setPickError(null)
-
-    if (!/\.(csv|xlsx)$/i.test(picked.name)) {
-      setPickError('Upload a .csv or .xlsx file.')
-      return
-    }
-    if (picked.size > MAX_SHEET_BYTES) {
-      setPickError('This file is too large — the limit is 5 MB.')
-      return
-    }
-
-    let buffer: ArrayBuffer
-    try {
-      buffer = await picked.arrayBuffer()
-    } catch {
-      setPickError('The file could not be read — pick it again and retry.')
-      return
-    }
-    const { rows: sheetRows, parseErrors } = parseSpreadsheetArrayBuffer(buffer)
-    if (parseErrors.length > 0) {
-      setPickError(parseErrors.join(' '))
-      return
-    }
-    if (sheetRows.length === 0) {
-      setPickError('The file has a header row but no data rows.')
-      return
-    }
-    const headerErrors = validateArticleTemplateHeaders(sheetRows)
-    if (headerErrors.length > 0) {
-      setPickError(headerErrors.join(' '))
-      return
-    }
-    const parsed = parseArticleRows(sheetRows)
-    if (parsed.rows.length > MAX_ARTICLE_IMPORT_ROWS) {
-      setPickError(
-        `This sheet has ${parsed.rows.length} valid rows — a single import is capped at ${MAX_ARTICLE_IMPORT_ROWS}. Split it and upload in batches.`
-      )
-      return
-    }
-
-    setFileName(picked.name)
-    setValidRows(parsed.rows)
-    setRowErrors(parsed.errors)
-    setHasPreview(true)
-  }, [])
+  }, [onClose, onJobQueued, rowsToImport, submit])
 
   // Esc closes — `handleClose` already no-ops mid-import, so an in-flight
   // batch can't be dismissed out from under the user.
@@ -334,7 +293,10 @@ export function ImportArticlesModal({
         {step === 'recovering' && <ImportArticlesRecovering />}
 
         {step === 'pick' && (
-          <ImportArticlesPicker onFileSelected={handleFileSelected} />
+          <ImportArticlesPicker
+            onFilesSelected={(files) => void selectFiles(files)}
+            isReading={isReading}
+          />
         )}
 
         {step === 'preview' && (
@@ -355,7 +317,7 @@ export function ImportArticlesModal({
                 </span>
               )}
               <span className="text-xs text-gp-ink-muted truncate min-w-0">
-                {fileName}
+                {sourceName}
               </span>
             </div>
 
@@ -365,7 +327,26 @@ export function ImportArticlesModal({
               {rowErrors.length > 0 && ' Rows with issues will be skipped.'}
             </p>
 
-            {/* GOAL-366 — a sheet with no `source_url` column is not an error,
+            {/* One scroll area for the notes and the rows: on a phone the
+                notes alone can fill the dialog, and rows squeezed into what is
+                left would be unreadable. */}
+            <div className="overflow-y-auto min-h-0 space-y-2 pr-1">
+              {wordPress && (
+                <WordPressImportNotes
+                  summary={wordPress}
+                  disabled={isSubmitting}
+                  onApplyAuthor={applyFallbackAuthor}
+                />
+              )}
+
+              <ImportPartPicker
+                partSizes={parts.map((part) => part.length)}
+                partIndex={partIndex}
+                disabled={isSubmitting}
+                onSelect={setPartIndex}
+              />
+
+              {/* GOAL-366 — a sheet with no `source_url` column is not an error,
                 it is the pre-GOAL-355 format and still imports exactly as it
                 always did. But it silently produces pulses that link to the
                 file we read rather than to a page a person would want to open,
@@ -373,28 +354,27 @@ export function ImportArticlesModal({
                 reported it as a bug twice, on two different sheets, because
                 nothing here mentioned the column existed. Said once for the
                 sheet rather than per row: it is a property of the file. */}
-            {lacksSourceUrlColumn && (
-              <div className="shrink-0 flex items-start gap-2 rounded-xl border border-gp-glass-border bg-gp-glass-bg/40 px-3 py-2 text-[11px] text-gp-ink-muted dark:text-gp-ink-soft">
-                <span
-                  className="material-symbols-outlined text-[14px] shrink-0 text-gp-ink-muted"
-                  aria-hidden="true"
-                >
-                  info
-                </span>
-                <p className="min-w-0">
-                  No <span className="font-semibold">source_url</span> column —
-                  each pulse will link to the same address we read it from. Add
-                  that column to point members somewhere else, like the post or
-                  page the article came from.
-                </p>
-              </div>
-            )}
+              {lacksSourceUrlColumn && (
+                <div className="shrink-0 flex items-start gap-2 rounded-xl border border-gp-glass-border bg-gp-glass-bg/40 px-3 py-2 text-[11px] text-gp-ink-muted dark:text-gp-ink-soft">
+                  <span
+                    className="material-symbols-outlined text-[14px] shrink-0 text-gp-ink-muted"
+                    aria-hidden="true"
+                  >
+                    info
+                  </span>
+                  <p className="min-w-0">
+                    No <span className="font-semibold">source_url</span> column
+                    — each pulse will link to the same address we read it from.
+                    Add that column to point members somewhere else, like the
+                    post or page the article came from.
+                  </p>
+                </div>
+              )}
 
-            <div className="overflow-y-auto min-h-0 space-y-2 pr-1">
               {rowErrors.map((rowError) => (
                 <RowIssueCard key={`err-${rowError.row}`} error={rowError} />
               ))}
-              {validRows.map((row) => (
+              {rowsToImport.map((row) => (
                 <PreviewRowCard key={`row-${row.row}`} row={row} />
               ))}
             </div>
@@ -439,7 +419,13 @@ export function ImportArticlesModal({
           {step === 'progress' && job && (
             <button
               type="button"
-              onClick={() => setSupersededJobId(job.jobId)}
+              onClick={() => {
+                // Start from the picker, not from the preview that was just
+                // queued — with parts, that preview would offer the same part
+                // again.
+                backToPick()
+                setSupersededJobId(job.jobId)
+              }}
               className="px-5 py-2 rounded-lg border border-gp-glass-border text-gp-ink-strong dark:text-white hover:bg-gp-glass-bg transition-colors cursor-pointer"
             >
               Import another sheet
@@ -451,8 +437,7 @@ export function ImportArticlesModal({
                 type="button"
                 onClick={() => {
                   if (isSubmitting) return
-                  setPickError(null)
-                  setHasPreview(false)
+                  backToPick()
                 }}
                 disabled={isSubmitting}
                 className="px-5 py-2 rounded-lg border border-gp-glass-border text-gp-ink-strong dark:text-white hover:bg-gp-glass-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
@@ -462,7 +447,7 @@ export function ImportArticlesModal({
               <button
                 type="button"
                 onClick={() => void handleSubmit()}
-                disabled={isSubmitting || validRows.length === 0}
+                disabled={isSubmitting || rowsToImport.length === 0}
                 className="px-5 py-2 rounded-lg bg-gp-primary text-white font-medium hover:shadow-lg hover:scale-[1.02] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isSubmitting && (
@@ -472,7 +457,7 @@ export function ImportArticlesModal({
                 )}
                 {isSubmitting
                   ? 'Queueing…'
-                  : `Import ${validRows.length} row${validRows.length === 1 ? '' : 's'}`}
+                  : `Import ${rowsToImport.length} row${rowsToImport.length === 1 ? '' : 's'}${parts.length > 1 ? ` (part ${partIndex + 1} of ${parts.length})` : ''}`}
               </button>
             </>
           )}
