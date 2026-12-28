@@ -171,6 +171,10 @@ export default function FieldContextDetailsPage() {
   const [isUploadingDocument, setIsUploadingDocument] = useState(false)
   const [isImportArticlesModalOpen, setIsImportArticlesModalOpen] =
     useState(false)
+  // A pick handed over from the WordPress dialog, read when the modal opens.
+  const [importArticlesInitialFiles, setImportArticlesInitialFiles] = useState<
+    File[] | null
+  >(null)
   // Bumped when the import modal closes or reports landed rows, so the
   // GOAL-336 status section refetches its job list immediately instead of
   // waiting for its own poll.
@@ -592,6 +596,7 @@ export default function FieldContextDetailsPage() {
     if (!contextId || !canEditContent) return
     return onOpenImportArticlesModal((detail) => {
       if (detail.fieldContextId !== contextId) return
+      setImportArticlesInitialFiles(detail.files ?? null)
       setIsImportArticlesModalOpen(true)
     })
   }, [contextId, canEditContent])
@@ -1963,8 +1968,10 @@ export default function FieldContextDetailsPage() {
         <ImportArticlesModal
           isOpen
           fieldContextId={contextId}
+          initialFiles={importArticlesInitialFiles}
           onClose={() => {
             setIsImportArticlesModalOpen(false)
+            setImportArticlesInitialFiles(null)
             // A just-queued job should appear in the status section the
             // moment the modal hides, not a poll later.
             setImportStatusVersion((version) => version + 1)

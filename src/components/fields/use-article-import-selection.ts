@@ -10,6 +10,10 @@ import {
 } from '@/lib/imports/article-import'
 import { parseSpreadsheetArrayBuffer } from '@/lib/imports/article-sheet-parser'
 import {
+  describeZipFailure,
+  expandZipFiles,
+} from '@/lib/imports/expand-zip-files'
+import {
   mapWordPressExport,
   selectArticleImportFiles,
   splitIntoParts,
@@ -40,6 +44,8 @@ const READ_FAILED = 'The file could not be read — pick it again and retry.'
 function describePick(files: File[], read: File[]): string {
   const folder = files[0]?.webkitRelativePath?.split('/')[0]
   if (folder) return folder
+  const zips = files.filter((file) => /\.zip$/i.test(file.name))
+  if (zips.length === 1) return zips[0].name
   return read.map((file) => file.name).join(', ')
 }
 
@@ -72,18 +78,27 @@ export function useArticleImportSelection() {
   }, [])
 
   const selectFiles = useCallback(
-    async (picked: File[]) => {
-      if (picked.length === 0) return
+    async (chosen: File[]) => {
+      if (chosen.length === 0) return
       setPickError(null)
-
-      const selection = selectArticleImportFiles(picked)
-      if (selection.kind === 'error') {
-        setPickError(selection.message)
-        return
-      }
 
       setIsReading(true)
       try {
+        // A .zip is opened here, so the export can be picked as downloaded.
+        let picked: File[]
+        try {
+          picked = await expandZipFiles(chosen)
+        } catch (error) {
+          setPickError(describeZipFailure(error))
+          return
+        }
+
+        const selection = selectArticleImportFiles(picked)
+        if (selection.kind === 'error') {
+          setPickError(selection.message)
+          return
+        }
+
         if (selection.kind === 'sheet') {
           const { rows: sheetRows, parseErrors } = parseSpreadsheetArrayBuffer(
             await selection.file.arrayBuffer()
@@ -125,7 +140,7 @@ export function useArticleImportSelection() {
         }
         setWordPress({ stats, ignoredFiles: selection.ignoredCount })
         setWordPressSources(sources)
-        setSourceName(describePick(picked, selection.files))
+        setSourceName(describePick(chosen, selection.files))
         showRows(sheetRows)
       } catch {
         setPickError(READ_FAILED)
