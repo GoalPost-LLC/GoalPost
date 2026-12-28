@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { collectDroppedFiles } from './collect-dropped-files'
 import {
   ARTICLE_TEMPLATE_COLUMNS,
   ARTICLE_TEMPLATE_SAMPLE_ROW,
@@ -46,26 +47,45 @@ function ColumnName({ children }: { children: ReactNode }) {
 }
 
 interface ImportArticlesPickerProps {
-  onFileSelected: (file: File | null) => void
+  /** Every file of the pick — one spreadsheet, several files, or a whole folder. */
+  onFilesSelected: (files: File[]) => void
+  isReading: boolean
+}
+
+const CHOOSE_BUTTON_CLASS =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-gp-glass-border bg-gp-surface-strong px-4 py-2 text-sm font-medium text-gp-ink-strong dark:text-white transition-colors cursor-pointer hover:border-gp-primary focus-within:border-gp-primary focus-within:ring-2 focus-within:ring-gp-primary/40 has-disabled:opacity-50 has-disabled:cursor-not-allowed'
+
+/**
+ * Whether this browser can pick a whole folder. iOS Safari and some Android
+ * browsers cannot, and showing a button that opens an ordinary file picker
+ * would promise something it does not do — "Choose files" still works there.
+ */
+function canPickFolders(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    'webkitdirectory' in document.createElement('input')
+  )
 }
 
 export function ImportArticlesPicker({
-  onFileSelected,
+  onFilesSelected,
+  isReading,
 }: ImportArticlesPickerProps) {
   const [isDragging, setIsDragging] = useState(false)
+  const [folderPick] = useState(canPickFolders)
 
   return (
     <>
       <p className="text-sm text-gp-ink-muted dark:text-gp-ink-soft shrink-0">
         Upload a spreadsheet where each row is an article — title, author, date,
         and URL, plus optional <ColumnName>resource_type</ColumnName> and{' '}
-        <ColumnName>source_url</ColumnName> columns. Each row becomes a pulse in
-        this field, attributed to its author, and the link is opened and read so
-        the article&apos;s details land in the field too.
+        <ColumnName>source_url</ColumnName> columns — or a WordPress export.
+        Each article becomes a pulse in this field, attributed to its author,
+        and the link is opened and read so the article&apos;s details land in
+        the field too.
       </p>
 
-      <label
-        htmlFor="import-articles-file"
+      <div
         onDragEnter={(event) => {
           event.preventDefault()
           setIsDragging(true)
@@ -81,9 +101,10 @@ export function ImportArticlesPicker({
         onDrop={(event) => {
           event.preventDefault()
           setIsDragging(false)
-          onFileSelected(event.dataTransfer.files?.[0] ?? null)
+          if (isReading) return
+          void collectDroppedFiles(event.dataTransfer).then(onFilesSelected)
         }}
-        className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors cursor-pointer hover:border-gp-primary ${
+        className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 sm:py-8 text-center transition-colors ${
           isDragging
             ? 'border-gp-primary bg-gp-primary/10 dark:bg-gp-primary/15'
             : 'border-gp-glass-border bg-gp-glass-bg/40'
@@ -93,29 +114,82 @@ export function ImportArticlesPicker({
           className={`material-symbols-outlined text-3xl transition-colors ${
             isDragging ? 'text-gp-primary' : 'text-gp-ink-muted'
           }`}
+          aria-hidden="true"
         >
-          newspaper
+          {isReading ? 'hourglass_bottom' : 'newspaper'}
         </span>
-        <span className="text-sm text-gp-ink-strong dark:text-white font-medium">
-          {isDragging
-            ? 'Drop to preview'
-            : 'Drag a spreadsheet here, or click to choose'}
+        <span
+          className="text-sm text-gp-ink-strong dark:text-white font-medium"
+          aria-live="polite"
+        >
+          {isReading
+            ? 'Reading your files…'
+            : isDragging
+              ? 'Drop to preview'
+              : 'Drag a spreadsheet or a WordPress export here, or choose it'}
         </span>
+
+        {/* No `accept` on either input, on purpose. A file picker greys out
+            anything outside `accept`, which is exactly how a WordPress export
+            came to show "nothing" here; and phones have no file type for
+            .jsonl at all, so listing it would hide those files there. What was
+            picked is checked by name afterwards instead. */}
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <label className={CHOOSE_BUTTON_CLASS}>
+            <span
+              className="material-symbols-outlined text-[18px]"
+              aria-hidden="true"
+            >
+              description
+            </span>
+            Choose files
+            <input
+              id="import-articles-file"
+              type="file"
+              multiple
+              disabled={isReading}
+              className="sr-only"
+              onChange={(event) => {
+                onFilesSelected(Array.from(event.target.files ?? []))
+                event.target.value = ''
+              }}
+            />
+          </label>
+          {folderPick && (
+            <label className={CHOOSE_BUTTON_CLASS}>
+              <span
+                className="material-symbols-outlined text-[18px]"
+                aria-hidden="true"
+              >
+                folder_open
+              </span>
+              Choose folder
+              <input
+                id="import-articles-folder"
+                type="file"
+                multiple
+                disabled={isReading}
+                className="sr-only"
+                // React has no typed prop for folder picking; the attribute is
+                // what turns the picker into a folder chooser.
+                ref={(node) => node?.setAttribute('webkitdirectory', '')}
+                onChange={(event) => {
+                  onFilesSelected(Array.from(event.target.files ?? []))
+                  event.target.value = ''
+                }}
+              />
+            </label>
+          )}
+        </div>
+
         <span className="text-xs text-gp-ink-muted">
-          Accepts .csv and .xlsx — up to {MAX_ARTICLE_IMPORT_ROWS} rows per
-          import
+          A spreadsheet (.csv or .xlsx), or a WordPress export: the unzipped
+          folder, or its .jsonl files. Only blog posts are read — pages,
+          comments and media are left alone, and nothing is saved until you
+          confirm. Up to {MAX_ARTICLE_IMPORT_ROWS} articles per import; a bigger
+          blog is split into parts.
         </span>
-        <input
-          id="import-articles-file"
-          type="file"
-          accept=".csv,.xlsx"
-          className="sr-only"
-          onChange={(event) => {
-            onFileSelected(event.target.files?.[0] ?? null)
-            event.target.value = ''
-          }}
-        />
-      </label>
+      </div>
 
       <button
         type="button"
