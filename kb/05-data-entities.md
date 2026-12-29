@@ -417,8 +417,9 @@ not implied by the others, and ordering by a hidden field is a comparison oracle
 | createdAt    | datetime |                                                                                                                                                                                                                                                                                                                              |
 | modifiedAt   | datetime |                                                                                                                                                                                                                                                                                                                              |
 
-**WordPress import properties (ADR-023).** Graph-only (not in the SDL), set
-only on pulses created by the WordPress import (WF-15); null elsewhere.
+**WordPress import properties (ADR-023).** Graph-only (not in the SDL) except
+`sourcePublishedAt`, set only on pulses created by the WordPress import
+(WF-15); null elsewhere.
 
 | Field              | Type     | Notes |
 | ------------------ | -------- | ----- |
@@ -426,7 +427,7 @@ only on pulses created by the WordPress import (WF-15); null elsewhere.
 | wxrPart            | int      | 1..N — this pulse's part number within its post |
 | importSource       | string   | `'wordpress'` |
 | sourceAuthorName   | string   | The WordPress author's display name. Not a Person; the pulse is `INITIATED_BY` the importer |
-| sourcePublishedAt  | string   | ISO time the post was published (GMT) |
+| sourcePublishedAt  | string   | When the source was published. In the SDL on `ResourcePulse`, read-only (`@settable(onCreate: false, onUpdate: false)`). WF-15 writes the post's ISO GMT time; the article import (WF-11) writes the row's day as `YYYY-MM-DD` when it is a real calendar day. The field's pulse list orders and labels an imported post by it, and every other pulse by `createdAt` |
 | sourceCategories   | string[] | WordPress categories, as metadata only |
 | sourceTags         | string[] | WordPress tags, as metadata only |
 

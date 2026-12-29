@@ -688,6 +688,26 @@ export function normalizeArticleDate(raw: string): string {
 }
 
 /**
+ * The day an article row was published, for the pulse's `sourcePublishedAt` —
+ * what the field list orders and labels an imported post by. Null unless the
+ * row is a ResourcePulse (the only type that declares the property) with a
+ * real calendar day: a row's date may be free text like "Spring 2019", and
+ * that still goes to `time` but cannot place the pulse in time.
+ */
+export function articlePublishedDay(
+  row: Pick<ArticleImportRowInput, 'date' | 'pulseType'>
+): string | null {
+  if (row.pulseType !== 'ResourcePulse') return null
+  const day = normalizeArticleDate(row.date ?? '')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
+  const [year, month, date] = day.split('-').map(Number)
+  const check = new Date(Date.UTC(year, month - 1, date))
+  return check.getUTCMonth() === month - 1 && check.getUTCDate() === date
+    ? day
+    : null
+}
+
+/**
  * Resolve the optional pulse type column. Empty defaults to ResourcePulse
  * (articles are resources); unknown values return null so the row can fail
  * with a clear message instead of silently mistyping the pulse.

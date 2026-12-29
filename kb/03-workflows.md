@@ -387,7 +387,45 @@ rather than on Redis, and `kb/04-state-machines.md` for the status machine.
    `description` = its excerpt. Drafts, private and password-protected posts
    are left out and counted. Posts whose author cannot be resolved are held
    back until the member names an author in the preview. From there on it is
-   the same preview, queue and worker. This is distinct from WF-15 (the `.xml`
+   the same preview, queue and worker.
+
+   **Date and author are read by meaning, not by one key name**
+   (`wordpress-fields.ts`), because export tools disagree most on these two.
+   Key names are compared with case, punctuation and namespace removed, so
+   `date`, `post_date`, `wp:post_date`, `pubDate`, `date_published`,
+   `publishedAt` and `"Published Date/Time"` are all the published date; it may
+   be ISO, `YYYY-MM-DD HH:MM:SS`, RFC 822, written out, a Unix timestamp, or an
+   object (`date: { published, modified }`). The site-local day is kept as
+   written; a `_gmt` twin is used only when it is all there is. A created date
+   stands in when there is no published one, and the **modified date only when
+   the post carries no other date** (counted and said in the preview), so an
+   edited post never moves in time. WordPress's empty `0000-00-00` is not a
+   date. A post with no date cannot be imported (the row needs one); the
+   preview then lists the export's field names so the missing spelling can be
+   added. The author is a name on the post (`author_name`, `dc:creator`,
+   `author.name`, `_embedded.author`) or an id / login resolved through the
+   export's users file, which is recognised by its name or, failing that, by
+   its records.
+
+   **What the date becomes.** The row's date is written to the pulse's `time`
+   (a free string, shown in the pulse's details). When it is a real calendar
+   day and the row is a ResourcePulse, the worker also writes it to
+   `sourcePublishedAt` (`stampPublishedDate`); a pulse imported before this
+   existed gains it when the same row is imported again. The field's pulse
+   list orders and labels every pulse by one **display date**
+   (`src/lib/pulses/pulse-display-date.ts`): `sourcePublishedAt` for an
+   imported post, `createdAt` for everything else, newest first. So an imported
+   blog reads in the order it was published, among the field's ordinary
+   pulses. Two rules hold this together:
+
+   - `time` is never the sort key. It is free member text and on an ordinary
+     pulse it can be a goal's deadline.
+   - `createdAt` is never backdated. Resonance discovery picks up new pulses
+     by `createdAt > last run` (`global-sweep.ts`, `pattern-detector.ts`), so a
+     backdated pulse would never be swept.
+
+   The info drawer's "Recent pulses" still lists by `createdAt`: it shows what
+   was added lately, not the field's timeline. This is distinct from WF-15 (the `.xml`
    WXR import), which stores the post bodies themselves.
 
    More valid rows than one import takes (300) are split into parts, newest

@@ -27,6 +27,7 @@ export const GET_FIELD_CONTEXT_DETAILS = graphql(`
       title
       content
       createdAt
+      sourcePublishedAt
       initiatedBy {
         id
         firstName

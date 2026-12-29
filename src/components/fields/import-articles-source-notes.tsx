@@ -118,8 +118,30 @@ export function WordPressImportNotes({
           Found {plural(stats.posts, 'published post')} in this WordPress
           export. Each becomes a pulse that links to the post.
           {leftOut.length > 0 && ` Left out: ${leftOut.join('; ')}.`}
+          {stats.modifiedDateUsed > 0 &&
+            ` ${plural(stats.modifiedDateUsed, 'post')} had no published date, so the date of the last edit is used.`}
         </p>
       </div>
+
+      {stats.missingDate > 0 && (
+        <div
+          role="alert"
+          className="shrink-0 min-w-0 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[11px] text-gp-ink-strong dark:text-white"
+        >
+          <p>
+            {stats.missingDate === stats.posts
+              ? 'No published date was found on these posts'
+              : `No published date was found on ${plural(stats.missingDate, 'post')}`}
+            , so they cannot be imported yet.
+          </p>
+          {stats.undatedFieldNames.length > 0 && (
+            <p className="mt-1 break-words text-gp-ink-muted dark:text-gp-ink-soft">
+              This export names its fields: {stats.undatedFieldNames.join(', ')}
+              . Tell us which one holds the published date and we will read it.
+            </p>
+          )}
+        </div>
+      )}
 
       {stats.missingAuthor > 0 && (
         <form
