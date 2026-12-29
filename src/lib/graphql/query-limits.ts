@@ -59,13 +59,17 @@ export const OBSERVED_APP_MAXIMA = {
   // observation only — the enforced ceiling is unchanged (~7.4x headroom).
   // 679 → 690: GOAL-387 added the organizations' description and contact
   // fields to GET_FIELD_CONTEXT_DETAILS for the Dashboard section.
-  cost: 690,
+  // 690 → 692 (measured 691.5): `sourcePublishedAt` on that document's
+  // resourcePulses, so the field list can order imported posts by when they
+  // were published. An observation only; the ceiling is unchanged.
+  cost: 692,
   depth: 6,
   aliases: 6,
   // 392 → 394 for the same GOAL-346 selections as `cost` above.
   // 394 → 406 for the same GOAL-386 / GOAL-382 selections as `cost` above.
   // 406 → 411 for the same GOAL-387 selections as `cost` above.
-  tokens: 411,
+  // 411 → 412 for the same `sourcePublishedAt` selection as `cost` above.
+  tokens: 412,
 } as const
 
 export const QUERY_LIMITS = {

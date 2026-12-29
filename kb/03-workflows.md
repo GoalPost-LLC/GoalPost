@@ -408,13 +408,24 @@ rather than on Redis, and `kb/04-state-machines.md` for the status machine.
    its records.
 
    **What the date becomes.** The row's date is written to the pulse's `time`
-   (a free string, shown in the pulse's details). The pulse's `createdAt` is
-   the moment of import, and the field's pulse list sorts and labels by
-   `createdAt`, so an imported blog does **not** yet read in published order
-   there. `createdAt` must not be backdated to fix that: resonance discovery
-   picks up new pulses by `createdAt > last run`
-   (`global-sweep.ts`, `pattern-detector.ts`), so a backdated pulse would never
-   be swept. This is distinct from WF-15 (the `.xml`
+   (a free string, shown in the pulse's details). When it is a real calendar
+   day and the row is a ResourcePulse, the worker also writes it to
+   `sourcePublishedAt` (`stampPublishedDate`); a pulse imported before this
+   existed gains it when the same row is imported again. The field's pulse
+   list orders and labels every pulse by one **display date**
+   (`src/lib/pulses/pulse-display-date.ts`): `sourcePublishedAt` for an
+   imported post, `createdAt` for everything else, newest first. So an imported
+   blog reads in the order it was published, among the field's ordinary
+   pulses. Two rules hold this together:
+
+   - `time` is never the sort key. It is free member text and on an ordinary
+     pulse it can be a goal's deadline.
+   - `createdAt` is never backdated. Resonance discovery picks up new pulses
+     by `createdAt > last run` (`global-sweep.ts`, `pattern-detector.ts`), so a
+     backdated pulse would never be swept.
+
+   The info drawer's "Recent pulses" still lists by `createdAt`: it shows what
+   was added lately, not the field's timeline. This is distinct from WF-15 (the `.xml`
    WXR import), which stores the post bodies themselves.
 
    More valid rows than one import takes (300) are split into parts, newest

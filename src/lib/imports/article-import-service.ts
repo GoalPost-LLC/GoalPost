@@ -7,6 +7,7 @@ import {
   type ArticleRowExtraction,
   type PersistedArticleRowOutcome,
   DEFAULT_ARTICLE_RESOURCE_TYPE,
+  articlePublishedDay,
   buildArticleRowContent,
   normalizeArticleDate,
   normalizeArticleResourceType,
@@ -112,6 +113,39 @@ const ALLOWED_ARTICLE_PULSE_TYPES = new Set([
 /** Member-safe copy — raw errors are logged server-side only (kb/07 Rule 1). */
 const ROW_WRITE_FAILED_MESSAGE =
   'Something went wrong while saving this row. Please try again.'
+
+/**
+ * Record when the article was published on its pulse, so the field list can
+ * order and label an imported post by that day instead of the day it was
+ * imported. Only a real calendar day is kept (a row's date may be free text
+ * like "Spring 2019"), and only on a ResourcePulse, the one type that declares
+ * the property. `createdAt` is left alone: resonance discovery finds new
+ * pulses by it. A pulse that already carries a published date keeps it, and
+ * one imported before this existed gains it when the row is imported again.
+ *
+ * Never fails the row: the pulse is already written, and a missing published
+ * date only costs its place in the list.
+ */
+async function stampPublishedDate(
+  graph: Neo4jGraph,
+  fieldContextId: string,
+  pulseId: string,
+  row: ArticleImportRowInput
+): Promise<void> {
+  const day = articlePublishedDay(row)
+  if (!day || !pulseId) return
+  try {
+    await graph.query(
+      `
+      MATCH (:FieldContext {id: $fieldContextId})-[:HAS_PULSE]->(p:ResourcePulse {id: $pulseId})
+      SET p.sourcePublishedAt = coalesce(p.sourcePublishedAt, $day)
+      `,
+      { fieldContextId, pulseId, day }
+    )
+  } catch (error) {
+    console.error('[article-import] could not record the published date', error)
+  }
+}
 
 function buildImportLogMetadata(fieldContextId: string): string {
   return JSON.stringify({ source: 'article-import', fieldContextId })
@@ -534,6 +568,13 @@ async function resolveRowOutcome({
 
     // The row's pulse is durable from here — the article read that follows
     // can only add to it, never take it away.
+    await stampPublishedDate(
+      graph,
+      fieldContextId,
+      String(pulseResult.pulseId ?? ''),
+      row
+    )
+
     const extraction = ingestArticle
       ? await readRowArticle(ingestArticle, {
           fieldContextId,

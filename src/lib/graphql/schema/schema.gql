@@ -2467,6 +2467,18 @@ type ResourcePulse implements FieldPulse
   the Space, exactly as `location` already is.
   """
   sourceUrl: String
+  """When the source was published, for a resource brought in by an import: the
+  WordPress import (WF-15) writes the post's GMT time, the article import
+  (WF-11) the row's day as `YYYY-MM-DD`. Null on every other resource.
+
+  The field list orders and labels an imported post by this, and everything
+  else by `createdAt`. It is a property of its own rather than a reading of
+  `time` because `time` is free member text and means something else on other
+  pulses (a goal's deadline). `createdAt` is never backdated to it: resonance
+  discovery finds new pulses by `createdAt`.
+
+  Read-only like the rest of this block — only the import writers set it."""
+  sourcePublishedAt: String @settable(onCreate: false, onUpdate: false)
   """Optional one-line "What is this?" hint captured at upload. Reused on
   re-extract."""
   sourceUserHint: String @settable(onCreate: false, onUpdate: false)
