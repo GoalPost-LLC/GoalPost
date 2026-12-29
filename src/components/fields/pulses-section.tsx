@@ -17,6 +17,7 @@ import {
 } from './pulse-type-filter'
 import type { NodeType } from '@/lib/pulse-type-config'
 import { ProfileCard } from '@/components/persons/profile-card'
+import { pulseDisplayDate } from '@/lib/pulses/pulse-display-date'
 import {
   personDisplayName,
   resolvePulseAuthor,
@@ -36,6 +37,8 @@ type PulseRecord = {
   title: string
   content: string
   createdAt: string
+  /** Set only on posts brought in by an import. */
+  sourcePublishedAt?: string | null
   initiatedBy?: PulseAuthorLike[] | null
   createdBy?: PulseAuthorLike[] | null
 }
@@ -256,6 +259,7 @@ export function PulsesSection({
           actions={pulseActions}
           renderItem={(pulse) => {
             const pulseType = getEditablePulseType(pulse.__typename)
+            const displayDate = pulseDisplayDate(pulse)
             // Every recognized pulse type (Goal, Resource, Story, Care,
             // Core Value) is editable/deletable — see GOAL-252.
             const canEditPulse = pulseType !== null
@@ -377,12 +381,16 @@ export function PulsesSection({
                           </Tooltip>
                         </>
                       )}
-                      <span className="pt-1 text-[10px] text-gp-ink-muted dark:text-gp-ink-soft">
-                        {new Date(pulse.createdAt).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
+                      <span
+                        className="pt-1 text-[10px] text-gp-ink-muted dark:text-gp-ink-soft"
+                        title={
+                          displayDate.isPublished ? 'Published' : undefined
+                        }
+                      >
+                        {displayDate.isPublished && (
+                          <span className="sr-only">Published </span>
+                        )}
+                        {displayDate.label}
                       </span>
                     </div>
                   )}

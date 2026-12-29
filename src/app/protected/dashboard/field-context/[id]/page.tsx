@@ -36,6 +36,7 @@ const ImportArticlesModal = dynamic(
 )
 import type { NodeType } from '@/components/ui/pulse-node'
 import { GET_FIELD_CONTEXT_DETAILS } from '@/app/graphql/queries/FIELD_CONTEXT_DETAILS_QUERIES'
+import { comparePulsesByDisplayDate } from '@/lib/pulses/pulse-display-date'
 import {
   GET_FIELD_CONTEXT_PEOPLE,
   GET_DOCUMENTS_BY_FIELD_CONTEXT,
@@ -253,8 +254,7 @@ export default function FieldContextDetailsPage() {
   const documents = useMemo<DocumentRecord[]>(() => {
     const raw = (
       documentsData as
-        | { documentsByFieldContext?: DocumentRecord[] }
-        | undefined
+        { documentsByFieldContext?: DocumentRecord[] } | undefined
     )?.documentsByFieldContext
     return raw ?? []
   }, [documentsData])
@@ -610,11 +610,9 @@ export default function FieldContextDetailsPage() {
         ...(data?.storyPulses || []),
         ...(data?.carePulses || []),
         ...(data?.coreValuePulses || []),
-      ].sort(
-        (left, right) =>
-          new Date(right.createdAt).getTime() -
-          new Date(left.createdAt).getTime()
-      ),
+        // Newest first by display date: an imported post by when it was
+        // published, everything else by when it was created.
+      ].sort(comparePulsesByDisplayDate),
     [
       data?.goalPulses,
       data?.resourcePulses,

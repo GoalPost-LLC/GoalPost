@@ -1,4 +1,15 @@
 import { ARTICLE_FIELD_LIMITS } from './article-import'
+import {
+  addPerson,
+  authorOf,
+  emptyAuthorDirectory,
+  fieldNamesOf,
+  isPersonRecord,
+  isRecord,
+  pick,
+  publishedDateOf,
+  type JsonRecord,
+} from './wordpress-fields'
 
 /**
  * A WordPress export as a folder of JSON Lines files (posts, pages, comments,
@@ -15,6 +26,10 @@ import { ARTICLE_FIELD_LIMITS } from './article-import'
  *    as a user id;
  *  - the database-column shape — `post_title`, `guid`, `post_status`,
  *    `post_type`, `post_author`.
+ *
+ * The published date and the author are the fields exporters name least
+ * alike, so those two are read by `wordpress-fields.ts`, which goes by what a
+ * key means rather than by its exact spelling.
  *
  * Deliberately dependency-free and DOM-free so it runs under jest's node
  * environment and never drags a parser into a serverless bundle.
@@ -211,6 +226,15 @@ export interface WordPressExportStats {
   unreadableLines: number
   /** Rows left without an author, for the preview to ask about. */
   missingAuthor: number
+  /** Rows with no date we could find — they cannot be imported. */
+  missingDate: number
+  /** Rows dated by their last edit because the post carries no other date. */
+  modifiedDateUsed: number
+  /**
+   * The field names of the first post with no date, so the preview can show
+   * what the export calls things. Names only, never values. Empty otherwise.
+   */
+  undatedFieldNames: string[]
 }
 
 export interface WordPressExportResult {
@@ -218,11 +242,6 @@ export interface WordPressExportResult {
   sheetRows: Record<string, string>[]
   stats: WordPressExportStats
 }
-
-type JsonRecord = Record<string, unknown>
-
-const isRecord = (value: unknown): value is JsonRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function readRecords(text: string): { records: JsonRecord[]; bad: number } {
   const trimmed = text.replace(/^\uFEFF/, '').trim()
@@ -252,20 +271,6 @@ function readRecords(text: string): { records: JsonRecord[]; bad: number } {
     }
   }
   return { records, bad }
-}
-
-/** First usable text among the candidates; unwraps `{ rendered }` / `{ raw }`. */
-function pick(...values: unknown[]): string {
-  for (const value of values) {
-    if (typeof value === 'string' && value.trim()) return value.trim()
-    if (typeof value === 'number' && Number.isFinite(value))
-      return String(value)
-    if (isRecord(value)) {
-      const inner = pick(value.rendered, value.raw)
-      if (inner) return inner
-    }
-  }
-  return ''
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -342,35 +347,6 @@ function recordKind(record: JsonRecord, fileKind: ExportFileKind): string {
   return fileKind === 'other' ? 'other' : 'post'
 }
 
-function embeddedAuthorName(record: JsonRecord): string {
-  const embedded = record._embedded
-  if (!isRecord(embedded) || !Array.isArray(embedded.author)) return ''
-  const [first] = embedded.author as unknown[]
-  return isRecord(first) ? pick(first.name) : ''
-}
-
-function authorOf(
-  record: JsonRecord,
-  authorsById: Map<string, string>
-): string {
-  const author = record.author ?? record.post_author ?? record.creator
-  const named = pick(
-    record.author_name,
-    record.author_display_name,
-    embeddedAuthorName(record),
-    isRecord(author) ? pick(author.name, author.display_name, author.login) : ''
-  )
-  if (named) return named
-
-  const reference = isRecord(author) ? pick(author.id, author.ID) : pick(author)
-  if (!reference) return ''
-  const known = authorsById.get(reference)
-  if (known) return known
-  // A bare number is a user id we have no name for; anything else is a name
-  // or login the export wrote inline.
-  return /^\d+$/.test(reference) ? '' : reference
-}
-
 /**
  * Turn the text of the files that were read into article rows.
  *
@@ -391,9 +367,12 @@ export function mapWordPressExport(
     duplicates: 0,
     unreadableLines: 0,
     missingAuthor: 0,
+    missingDate: 0,
+    modifiedDateUsed: 0,
+    undatedFieldNames: [],
   }
 
-  const authorsById = new Map<string, string>()
+  const authors = emptyAuthorDirectory()
   const content: { record: JsonRecord; fileKind: ExportFileKind }[] = []
 
   for (const source of sources) {
@@ -401,27 +380,15 @@ export function mapWordPressExport(
     const { records, bad } = readRecords(source.text)
     stats.unreadableLines += bad
     for (const record of records) {
-      const isPerson =
-        fileKind === 'users' && !pick(record.title, record.post_title)
-      if (!isPerson) {
+      if (isPersonRecord(record, fileKind === 'users')) {
+        addPerson(authors, record)
+      } else {
         content.push({ record, fileKind })
-        continue
       }
-      const id = pick(record.id, record.ID, record.user_id, record.author_id)
-      const name = pick(
-        record.name,
-        record.display_name,
-        record.author_display_name,
-        record.nickname,
-        record.user_login,
-        record.login,
-        record.slug
-      )
-      if (id && name) authorsById.set(id, name)
     }
   }
 
-  const rows: Record<string, string>[] = []
+  const rows: { row: Record<string, string>; stamp: string }[] = []
   const seenUrls = new Set<string>()
 
   for (const { record, fileKind } of content) {
@@ -463,22 +430,18 @@ export function mapWordPressExport(
     }
     seenUrls.add(url)
 
-    const rawDate = pick(
-      record.date,
-      record.date_gmt,
-      record.post_date,
-      record.post_date_gmt,
-      record.published,
-      record.published_at
-    )
-    // WordPress dates are site-local wall-clock times with no zone, so keep
-    // the day as written rather than letting a Date shift it.
-    const date = /^\d{4}-\d{2}-\d{2}/.test(rawDate)
-      ? rawDate.slice(0, 10)
-      : rawDate
+    const published = publishedDateOf(record)
+    if (!published.day) {
+      stats.missingDate++
+      if (stats.undatedFieldNames.length === 0) {
+        stats.undatedFieldNames = fieldNamesOf(record)
+      }
+    } else if (published.source === 'modified') {
+      stats.modifiedDateUsed++
+    }
 
     const author = clip(
-      authorOf(record, authorsById) || fallbackAuthor,
+      authorOf(record, authors) || fallbackAuthor,
       ARTICLE_FIELD_LIMITS.author
     )
     if (!author) stats.missingAuthor++
@@ -488,19 +451,24 @@ export function mapWordPressExport(
       wordPressHtmlToText(pick(record.content, record.post_content))
 
     rows.push({
-      title,
-      author,
-      date,
-      url,
-      description: clip(lead, DESCRIPTION_CHARS),
+      row: {
+        title,
+        author,
+        date: published.day,
+        url,
+        description: clip(lead, DESCRIPTION_CHARS),
+      },
+      // A date kept as free text has no timestamp; order it by what it says.
+      stamp: published.stamp || published.day,
     })
   }
 
-  // Newest first, so part 1 of a long blog is its most recent posts.
-  rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+  // Newest first, so part 1 of a long blog is its most recent posts. The time
+  // of day settles posts published on the same day.
+  rows.sort((a, b) => (a.stamp < b.stamp ? 1 : a.stamp > b.stamp ? -1 : 0))
   stats.posts = rows.length
 
-  return { sheetRows: rows, stats }
+  return { sheetRows: rows.map((entry) => entry.row), stats }
 }
 
 /** Split rows into consecutive parts of at most `size` (the per-import cap). */

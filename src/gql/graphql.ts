@@ -909,6 +909,21 @@ export type CarePulseExtractedFromNodeAggregationWhereInput = {
   sourcePageCount_SUM_GTE?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_EQUAL?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_AVERAGE_EQUAL?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GT?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GTE?: InputMaybe<Scalars['Float']['input']>
@@ -1330,6 +1345,7 @@ export type CarePulseResourcePulseExtractedFromNodeAggregateSelection = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -2283,6 +2299,21 @@ export type CoreValuePulseExtractedFromNodeAggregationWhereInput = {
   sourcePageCount_SUM_GTE?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_EQUAL?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_AVERAGE_EQUAL?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GT?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GTE?: InputMaybe<Scalars['Float']['input']>
@@ -2704,6 +2735,7 @@ export type CoreValuePulseResourcePulseExtractedFromNodeAggregateSelection = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -9020,6 +9052,21 @@ export type FieldPulseExtractedFromNodeAggregationWhereInput = {
   sourcePageCount_SUM_GTE?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_EQUAL?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_AVERAGE_EQUAL?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GT?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GTE?: InputMaybe<Scalars['Float']['input']>
@@ -10325,6 +10372,21 @@ export type GoalPulseExtractedFromNodeAggregationWhereInput = {
   sourcePageCount_SUM_GTE?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_EQUAL?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_AVERAGE_EQUAL?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GT?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GTE?: InputMaybe<Scalars['Float']['input']>
@@ -10746,6 +10808,7 @@ export type GoalPulseResourcePulseExtractedFromNodeAggregateSelection = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -11976,6 +12039,7 @@ export type LogResourcePulseResourcesNodeAggregateSelection = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -12240,6 +12304,21 @@ export type LogResourcesNodeAggregationWhereInput = {
   sourcePageCount_SUM_GTE?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_EQUAL?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_AVERAGE_EQUAL?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GT?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GTE?: InputMaybe<Scalars['Float']['input']>
@@ -15642,6 +15721,21 @@ export type OrganizationExtractedFromNodeAggregationWhereInput = {
   sourcePageCount_SUM_GTE?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_EQUAL?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_AVERAGE_EQUAL?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GT?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GTE?: InputMaybe<Scalars['Float']['input']>
@@ -15967,6 +16061,7 @@ export type OrganizationResourcePulseExtractedFromNodeAggregateSelection = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -17289,6 +17384,21 @@ export type PersonExtractedFromNodeAggregationWhereInput = {
   sourcePageCount_SUM_GTE?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_EQUAL?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_AVERAGE_EQUAL?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GT?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GTE?: InputMaybe<Scalars['Float']['input']>
@@ -18783,6 +18893,7 @@ export type PersonResourcePulseExtractedFromNodeAggregateSelection = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -22590,6 +22701,20 @@ export type ResourcePulse = FieldPulse & {
   sourceMimeType?: Maybe<Scalars['String']['output']>
   /** Page count for paginated formats (.pdf). 1 for .txt/.md. Null when unknown. */
   sourcePageCount?: Maybe<Scalars['Int']['output']>
+  /**
+   * When the source was published, for a resource brought in by an import: the
+   * WordPress import (WF-15) writes the post's GMT time, the article import
+   * (WF-11) the row's day as `YYYY-MM-DD`. Null on every other resource.
+   *
+   * The field list orders and labels an imported post by this, and everything
+   * else by `createdAt`. It is a property of its own rather than a reading of
+   * `time` because `time` is free member text and means something else on other
+   * pulses (a goal's deadline). `createdAt` is never backdated to it: resonance
+   * discovery finds new pulses by `createdAt`.
+   *
+   * Read-only like the rest of this block — only the import writers set it.
+   */
+  sourcePublishedAt?: Maybe<Scalars['String']['output']>
   sourceSizeBytes?: Maybe<Scalars['Int']['output']>
   /**
    * AI-generated 1-paragraph synopsis of the source file, refreshed on
@@ -22861,6 +22986,7 @@ export type ResourcePulseAggregateNode = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -22889,6 +23015,7 @@ export type ResourcePulseAggregateSelection = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -23482,6 +23609,21 @@ export type ResourcePulseExtractedFromNodeAggregationWhereInput = {
   sourcePageCount_SUM_GTE?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_EQUAL?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_AVERAGE_EQUAL?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GT?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GTE?: InputMaybe<Scalars['Float']['input']>
@@ -23932,6 +24074,7 @@ export type ResourcePulseResourcePulseExtractedFromNodeAggregateSelection = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -23958,6 +24101,7 @@ export type ResourcePulseSort = {
   sourceFilename?: InputMaybe<SortDirection>
   sourceMimeType?: InputMaybe<SortDirection>
   sourcePageCount?: InputMaybe<SortDirection>
+  sourcePublishedAt?: InputMaybe<SortDirection>
   sourceSizeBytes?: InputMaybe<SortDirection>
   sourceSummary?: InputMaybe<SortDirection>
   sourceUrl?: InputMaybe<SortDirection>
@@ -24360,6 +24504,13 @@ export type ResourcePulseWhere = {
   sourcePageCount_IN?: InputMaybe<Array<InputMaybe<Scalars['Int']['input']>>>
   sourcePageCount_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_CONTAINS?: InputMaybe<Scalars['String']['input']>
+  sourcePublishedAt_ENDS_WITH?: InputMaybe<Scalars['String']['input']>
+  sourcePublishedAt_EQ?: InputMaybe<Scalars['String']['input']>
+  sourcePublishedAt_IN?: InputMaybe<
+    Array<InputMaybe<Scalars['String']['input']>>
+  >
+  sourcePublishedAt_STARTS_WITH?: InputMaybe<Scalars['String']['input']>
   sourceSizeBytes_EQ?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_GT?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_GTE?: InputMaybe<Scalars['Int']['input']>
@@ -26990,6 +27141,21 @@ export type StoryPulseExtractedFromNodeAggregationWhereInput = {
   sourcePageCount_SUM_GTE?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LT?: InputMaybe<Scalars['Int']['input']>
   sourcePageCount_SUM_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_EQUAL?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_GTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LT?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_AVERAGE_LENGTH_LTE?: InputMaybe<Scalars['Float']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_LONGEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_EQUAL?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_GTE?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LT?: InputMaybe<Scalars['Int']['input']>
+  sourcePublishedAt_SHORTEST_LENGTH_LTE?: InputMaybe<Scalars['Int']['input']>
   sourceSizeBytes_AVERAGE_EQUAL?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GT?: InputMaybe<Scalars['Float']['input']>
   sourceSizeBytes_AVERAGE_GTE?: InputMaybe<Scalars['Float']['input']>
@@ -27411,6 +27577,7 @@ export type StoryPulseResourcePulseExtractedFromNodeAggregateSelection = {
   sourceFilename: StringAggregateSelection
   sourceMimeType: StringAggregateSelection
   sourcePageCount: IntAggregateSelection
+  sourcePublishedAt: StringAggregateSelection
   sourceSizeBytes: IntAggregateSelection
   sourceSummary: StringAggregateSelection
   sourceUrl: StringAggregateSelection
@@ -31332,6 +31499,7 @@ export type GetFieldContextDetailsQuery = {
     title: string
     content: string
     createdAt: any
+    sourcePublishedAt?: string | null
     initiatedBy: Array<{
       __typename?: 'Person'
       id: string
@@ -42432,6 +42600,10 @@ export const GetFieldContextDetailsDocument = {
                 { kind: 'Field', name: { kind: 'Name', value: 'title' } },
                 { kind: 'Field', name: { kind: 'Name', value: 'content' } },
                 { kind: 'Field', name: { kind: 'Name', value: 'createdAt' } },
+                {
+                  kind: 'Field',
+                  name: { kind: 'Name', value: 'sourcePublishedAt' },
+                },
                 {
                   kind: 'Field',
                   name: { kind: 'Name', value: 'initiatedBy' },
