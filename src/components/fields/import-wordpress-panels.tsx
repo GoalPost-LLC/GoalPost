@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { IMPORT_SOURCE_NOTICE } from '@/lib/imports/import-source'
 import {
   summarizeWxrOutcomes,
   WXR_SKIP_LABELS,
@@ -102,7 +103,8 @@ export function WordPressPicker({ onFilesSelected }: { onFilesSelected: (files: 
       </div>
 
       <span className="text-xs text-gp-ink-muted">
-        The .xml file from Tools → Export → All content, or an export that came as a .zip, a folder or .jsonl files.
+        The .xml file from Tools → Export → All content, or an export that came as a .zip, a folder or .jsonl files.{' '}
+        {IMPORT_SOURCE_NOTICE}
       </span>
     </div>
   )

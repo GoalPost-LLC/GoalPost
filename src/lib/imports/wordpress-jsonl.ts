@@ -44,7 +44,8 @@ export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024
 /**
  * The cap for a WordPress posts file — higher than the spreadsheet's because a
  * posts file carries every post's full body, so a few hundred posts pass 5 MB.
- * It is only ever read in the browser (one `file.text()`), never uploaded.
+ * It is parsed in the browser only (one `file.text()`); the copy kept for
+ * support goes straight to storage, never through our server (WF-11 step 1b).
  */
 export const MAX_WORDPRESS_FILE_BYTES = 25 * 1024 * 1024
 

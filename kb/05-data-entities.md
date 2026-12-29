@@ -1233,6 +1233,48 @@ holds the member's uploaded rows, so it must not outlive the context.
 
 ---
 
+### ImportSourceUpload
+
+**Neo4j Labels:** `["ImportSourceUpload"]`
+
+The record of one pick in an import dialog, and the pointer to the private copy
+of its source files (WF-11 step 1b in `kb/03-workflows.md`). Written by
+`POST /api/import/source-files`; read only by `scripts/retry-saved-import.ts`.
+
+**Not in the GraphQL schema** and not member-facing: support data, the same
+class as `ArticleImportJob`. No route returns it or the files.
+
+| Field        | Type     | Notes |
+| ------------ | -------- | ----- |
+| id           | string   | `importsrc_<uuid>`. Unique once `import_source_upload_id` is issued |
+| entry        | string   | `articles` or `wordpress`: the dialog the pick was made in (a pick handed from the WordPress dialog to Import articles stays `wordpress`) |
+| status       | string   | `UPLOADING` (registered) → `STORED` (at least one file landed) / `UPLOAD_FAILED` (none did), set once by the browser's report. `NO_FILES` when nothing picked was a source file, storage was down, or the account was over its daily bytes. Not a queue; nothing transitions on it |
+| createdAt    | datetime | Time of the pick; the retention clock |
+| storedAt     | datetime | When the browser reported the uploads |
+| filesJson    | string   | JSON `[{ name, sizeBytes, blobKey, contentType, stored }]`. `blobKey` is `import-sources/<id>/<index>-<name>` in the ingest bucket |
+| pickedJson   | string   | JSON `[{ name, sizeBytes }]`: what was chosen, kept or not (40 names at most) |
+| fileCount / totalBytes | int | Of the kept files |
+| outcomeJson  | string   | JSON `ImportSourceOutcome` (`import-source.ts`): `status` parsed / rejected, `parser`, `validRows`, `invalidRows`, the `message` the member saw, `topErrors` (quoted cells blanked), `fieldNames`, `stats`. Names and counts, not cell values, except that a sheet with no header row has its first data row read as headers |
+| parseStatus / validRows / invalidRows | string / int | Copied out of the outcome for listing |
+| jobIds       | string[] | `ArticleImportJob` ids queued from this pick into this field, by the member or by a retry |
+| retriedAt    | datetime | When support last queued it with `scripts/retry-saved-import.ts` |
+| purgeAttemptedAt | datetime | Set when the retention sweep could not delete a file; the record is tried again an hour later |
+
+**Relationships:**
+
+- `HAS_IMPORT_UPLOAD` ← FieldContext (the field the dialog was opened on)
+- `REQUESTED_BY` → Person:User (the member who picked the files)
+
+**Authorization:** `canEditContent` on the parent Space at write. The two
+member writes after that (which files landed, which job it became) match on
+the `REQUESTED_BY` edge, so someone else's id reads as missing.
+
+**Lifecycle:** files, then the record, are hard-deleted 30 days after the pick
+by `/api/cron/process-article-imports`. That is always before the 90-day
+FieldContext purge, which is why that purge has no cascade for this label.
+
+---
+
 ### AssistantFeedback
 
 Captures signal about a single assistant turn so devs can improve prompts and
@@ -1374,6 +1416,7 @@ rather than silently, but it is better to know before.
 | `llm_usage_id`                 | LlmUsage.id UNIQUE                 |
 | `system_principal_id`          | SystemPrincipal.id UNIQUE         |
 | `log_id_unique`                | Log.id UNIQUE                     |
+| `import_source_upload_id`      | ImportSourceUpload.id UNIQUE — issue on a live DB with `scripts/migrations/2026-12-import-source-upload.cypher` |
 
 ## Vector Indexes (1536 dimensions, cosine similarity)
 
@@ -1402,6 +1445,7 @@ rather than silently, but it is better to know before.
 | `document_status`                  | Document.status — the ingest queue; the one-minute cron seeks it twice per tick (measured 53 dbHits with it vs 10,101 without, at 5k documents) |
 | `article_import_job_status`        | ArticleImportJob.status — the bulk-import queue; the one-minute cron seeks it twice per tick and every enqueue seeks it twice more for the in-flight cap. **The drain query must anchor on this seek, not on `(c:FieldContext)-[:HAS_IMPORT_JOB]->(j)`** — the context-anchored form never touches the index and label-scans instead (measured 1,501 dbHits vs 1 at a 1,500-job backlog). It plans as a seek against an EMPTY label, so only a seeded profile proves anything |
 | `context_deletedAt`                | FieldContext.deletedAt — the daily purge sweep (GOAL-319) |
+| `import_source_upload_created_at`  | ImportSourceUpload.createdAt — the 30-day retention sweep in the one-minute import cron. Same migration file as the constraint |
 | `notification_createdAt`           | Notification.createdAt |
 | `notification_read`                | Notification.read      |
 | `pulse_wxr_import_key`             | FieldPulse.wxrImportKey (sparse; WordPress import, ADR-023) |

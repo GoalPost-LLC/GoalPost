@@ -94,10 +94,11 @@ export function ImportArticlesModal({
     rowsToImport,
     wordPress,
     selectFiles,
+    getSourceUploadId,
     applyFallbackAuthor,
     backToPick,
     reset: resetSelection,
-  } = useArticleImportSelection()
+  } = useArticleImportSelection({ fieldContextId })
   /**
    * The running import the member has chosen to step past in order to queue
    * another sheet (GOAL-357). Holding the job *id* rather than a boolean is
@@ -119,7 +120,8 @@ export function ImportArticlesModal({
     if (!isOpen || !initialFiles?.length) return
     if (handedOverRef.current === initialFiles) return
     handedOverRef.current = initialFiles
-    void selectFiles(initialFiles)
+    // Handed over from the WordPress dialog, and recorded as picked there.
+    void selectFiles(initialFiles, 'wordpress')
   }, [isOpen, initialFiles, selectFiles])
 
   // Keep Tab / Shift+Tab inside the dialog and move focus into it on open —
@@ -243,11 +245,11 @@ export function ImportArticlesModal({
    * rather than picking a winner.
    */
   const handleSubmit = useCallback(async () => {
-    const threadId = await submit(rowsToImport)
+    const threadId = await submit(rowsToImport, getSourceUploadId())
     setListRefreshKey((key) => key + 1)
     onJobQueued()
     if (threadId) onClose()
-  }, [onClose, onJobQueued, rowsToImport, submit])
+  }, [getSourceUploadId, onClose, onJobQueued, rowsToImport, submit])
 
   // Esc closes — `handleClose` already no-ops mid-import, so an in-flight
   // batch can't be dismissed out from under the user.
@@ -335,7 +337,7 @@ export function ImportArticlesModal({
             </div>
 
             <p className="text-xs text-gp-ink-muted dark:text-gp-ink-soft shrink-0">
-              Review before importing — nothing is saved yet. Each article link
+              Review before importing — nothing is in the field yet. Each article link
               will be opened and read.
               {rowErrors.length > 0 && ' Rows with issues will be skipped.'}
             </p>

@@ -381,7 +381,7 @@ rather than on Redis, and `kb/04-state-machines.md` for the status machine.
    files*). `wordpress-jsonl.ts` decides by file name which files to open —
    posts files, plus a users file for author names; pages, comments and media
    are never read, and a posts file may be up to 25 MB (the spreadsheet stays
-   at 5 MB; both are read in the browser only) — and maps
+   at 5 MB; both are parsed in the browser only, see step 1b for the copy that is kept) — and maps
    each published post (REST-API or database-column shape) to the same row a
    sheet would give: title, author, date, `url` = the post's link,
    `description` = its excerpt. Drafts, private and password-protected posts
@@ -442,8 +442,103 @@ rather than on Redis, and `kb/04-state-machines.md` for the status machine.
    The action-bar item emits `emitOpenImportArticlesModal`; the FieldContext
    page owns the modal itself (it holds the post-import refetch wiring and
    loads it dynamically so SheetJS stays out of the dashboard bundle).
+1b. **A copy of the picked files is kept for support (30 days).** Parsing
+   happens in the browser, so a pick that failed there used to leave nothing on
+   the server: no file, no error, nothing to retry. Now, as soon as a pick has
+   been read, in **Import articles or Import from WordPress**, whether or not a
+   single row was valid, the browser:
+
+   - `POST /api/import/source-files`: records the pick as an
+     `:ImportSourceUpload` (field, member, time, the names and sizes of what
+     was picked, and the parse outcome: rows valid / not, the most common row
+     problems, the column or field names seen, the parser's counts) and gets
+     one presigned PUT per source file;
+   - uploads the files **straight to the ingest bucket** under
+     `import-sources/<uploadId>/`;
+   - `PATCH /api/import/source-files/<uploadId>`: says which uploads landed.
+
+   **What is kept.** When the pick was read, exactly the files that were read:
+   the one sheet, or the export's posts and users files, or the one `.xml`.
+   When the pick was refused, the files an import could have read (`.csv`,
+   `.xlsx`, `.xml`, `.jsonl` / `.ndjson`, and a `.json` only when its name says
+   posts or users), so a refusal can be diagnosed. That second case can take in
+   a file the member did not mean to import (a second spreadsheet in the same
+   folder), which is why the dialogs say a copy is kept. Always within the
+   import's own size limit per file (5 MB sheet, 25 MB posts file, 100 MB
+   `.xml`), 12 files and 150 MB per pick. Media, comments and the `.zip`
+   itself are never uploaded; the names and sizes of up to 40 picked files are
+   recorded.
+
+   **Gates.** Same as the import: signed in, edit rights on the field (missing
+   and forbidden share one answer), and the `import-source-upload` rate limit
+   (30 picks an hour per account). Inside the write, because the rate limit
+   fails open without Redis: the same 30 an hour, and 1 GB of kept files per
+   account per day (past it the pick is still recorded, without files). Each
+   URL is bound to a server-chosen key, the content type and the exact size
+   that was checked. Text the browser sends for the record is length-capped
+   and may hold no control characters, since support reads it in a terminal.
+   Nothing reads the files back to a member: the bucket is private and there
+   is no download route. The same pick is not sent twice in one page visit.
+
+   **What the record says about the file.** Counts, the parser's messages with
+   any quoted cell blanked, and the column or field names. Names, not values,
+   with one known exception: a sheet with no header row has its first data row
+   read as its headers, exactly as the parser reads it.
+
+   **It never gets in the import's way.** It runs in the background after the
+   pick is read; a failure is silent and the import carries on. Confirming an
+   import sends the record's id with the rows, and the 202 notes the job id on
+   the record, so support can see which pick became which job.
+
+   **The member is told** in both dialogs: "We keep a private copy of the
+   files you choose for 30 days, to help if something goes wrong."
+
+   **Retention.** `/api/cron/process-article-imports` deletes the files and
+   then the record 30 days after the pick (`purgeExpiredImportSources`,
+   `IMPORT_SOURCE_RETENTION_DAYS`). A record whose files could not be deleted
+   stays, is logged, and is tried again an hour later, so a stuck record cannot
+   hold up the rest. If those log lines (`[import-sources] could not delete`)
+   keep appearing, the 30 days members are told is not being kept: check that
+   the app's storage credentials may delete under `import-sources/`.
+
+   **Retrying a saved import (support).** After a parser fix ships, from a
+   checkout that has the fix, with an env file for the environment the member
+   is on:
+
+   ```
+   # recent picks (add --email <member> to narrow)
+   DOTENV_CONFIG_PATH=./.env.production npx tsx scripts/retry-saved-import.ts --list
+   # dry run: the current parser's result beside what the browser recorded
+   DOTENV_CONFIG_PATH=./.env.production npx tsx scripts/retry-saved-import.ts --import <id>
+   # queue it for the member
+   DOTENV_CONFIG_PATH=./.env.production npx tsx scripts/retry-saved-import.ts --import <id> --enqueue
+   ```
+
+   The env file needs the database and the S3 settings (`NEO4J_*`,
+   `AWS_REGION`, `S3_BUCKET`, AWS credentials). The script prints the database
+   host first and writes nothing without `--enqueue`. `--download <dir>` saves
+   the files locally, `--part N` picks which 300-row part to queue,
+   `--fallback-author "Name"` names the author for posts that have none, and
+   `--include-pages` applies to a WordPress `.xml`. `--field <id>` sends it to
+   another field: **for a WordPress `.xml`, ask the member where it was meant
+   to go**, because that dialog lets them change the target field and the
+   pages option after picking, and the record only knows the field the dialog
+   was opened on. The script names the field and the member before it writes.
+   It refuses to queue when some of the picked files never reached storage
+   (`--force` overrides), and it checks every row or post with the import
+   route's own schema. A retry is stamped on the record (`retriedAt`). An
+   article import is
+   queued as the member, into the field they picked, through
+   `createArticleImportJob`: the in-flight cap holds, the worker re-checks
+   their edit rights, and they see it in the field's import list and in a chat
+   thread like any import of theirs. A WordPress `.xml` has no queue and is
+   imported directly, in the dialog's batches; posts already in the field are
+   skipped by key. The re-parse (`import-source-retry.ts`) calls the same
+   functions as the dialogs in the same order. **When the order changes in
+   `use-article-import-selection.ts` or `import-wordpress-modal.tsx`, change it
+   there too.**
 2. The preview is the human-in-the-loop gate: valid rows, rows with issues,
-   and the file name. Nothing has been written yet. Confirming POSTs the typed
+   and the file name. Nothing has been written to the field yet. Confirming POSTs the typed
    rows to `/api/import/articles`.
 3. That request **enqueues and returns 202** with a job id. It authenticates,
    applies the `bulk-import` rate limit (10/hour/account), re-runs the same
@@ -750,6 +845,10 @@ mocked from any contacts app. Agreed with the client on GOAL-382.
   sequentially so a contact listed twice in one file matches itself.
 
 ## WF-15 — WordPress Import (FieldContext, ADR-023)
+
+A copy of the picked export is kept for support for 30 days, exactly as for
+Import articles: see **WF-11 step 1b**, which also covers retrying a saved
+import.
 
 **Actor:** Space owner, ADMIN or MEMBER of the field's Space (never GUEST)
 
