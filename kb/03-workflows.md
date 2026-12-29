@@ -387,7 +387,34 @@ rather than on Redis, and `kb/04-state-machines.md` for the status machine.
    `description` = its excerpt. Drafts, private and password-protected posts
    are left out and counted. Posts whose author cannot be resolved are held
    back until the member names an author in the preview. From there on it is
-   the same preview, queue and worker. This is distinct from WF-15 (the `.xml`
+   the same preview, queue and worker.
+
+   **Date and author are read by meaning, not by one key name**
+   (`wordpress-fields.ts`), because export tools disagree most on these two.
+   Key names are compared with case, punctuation and namespace removed, so
+   `date`, `post_date`, `wp:post_date`, `pubDate`, `date_published`,
+   `publishedAt` and `"Published Date/Time"` are all the published date; it may
+   be ISO, `YYYY-MM-DD HH:MM:SS`, RFC 822, written out, a Unix timestamp, or an
+   object (`date: { published, modified }`). The site-local day is kept as
+   written; a `_gmt` twin is used only when it is all there is. A created date
+   stands in when there is no published one, and the **modified date only when
+   the post carries no other date** (counted and said in the preview), so an
+   edited post never moves in time. WordPress's empty `0000-00-00` is not a
+   date. A post with no date cannot be imported (the row needs one); the
+   preview then lists the export's field names so the missing spelling can be
+   added. The author is a name on the post (`author_name`, `dc:creator`,
+   `author.name`, `_embedded.author`) or an id / login resolved through the
+   export's users file, which is recognised by its name or, failing that, by
+   its records.
+
+   **What the date becomes.** The row's date is written to the pulse's `time`
+   (a free string, shown in the pulse's details). The pulse's `createdAt` is
+   the moment of import, and the field's pulse list sorts and labels by
+   `createdAt`, so an imported blog does **not** yet read in published order
+   there. `createdAt` must not be backdated to fix that: resonance discovery
+   picks up new pulses by `createdAt > last run`
+   (`global-sweep.ts`, `pattern-detector.ts`), so a backdated pulse would never
+   be swept. This is distinct from WF-15 (the `.xml`
    WXR import), which stores the post bodies themselves.
 
    More valid rows than one import takes (300) are split into parts, newest
