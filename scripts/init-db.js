@@ -140,6 +140,11 @@ async function initializeDatabase() {
       // arbitrary and let a claim take two nodes at once.
       `CREATE CONSTRAINT article_import_job_id IF NOT EXISTS
        FOR (n:ArticleImportJob) REQUIRE n.id IS UNIQUE`,
+      // Kept copies of picked import files (WF-11 step 1b). Every read and
+      // write is by id; the retention sweep in the one-minute import cron
+      // ranges over createdAt (index below).
+      `CREATE CONSTRAINT import_source_upload_id IF NOT EXISTS
+       FOR (n:ImportSourceUpload) REQUIRE n.id IS UNIQUE`,
       // AI self-improvement loop: AssistantFeedback nodes capture both
       // explicit user thumb-ratings and server-side auto-signals (tool
       // errors, empty responses, Rule-1 raw-id leaks). Powers the
@@ -373,6 +378,8 @@ async function initializeDatabase() {
       // import ever run.
       `CREATE INDEX article_import_job_status IF NOT EXISTS
        FOR (j:ArticleImportJob) ON (j.status)`,
+      `CREATE INDEX import_source_upload_created_at IF NOT EXISTS
+       FOR (s:ImportSourceUpload) ON (s.createdAt)`,
       // LlmUsage is the fastest-growing node in the system (one per LLM /
       // embedding call, never pruned). The /dev/llm-usage report filters
       // `WHERE u.createdAt >= datetime($since)` for its time windows and

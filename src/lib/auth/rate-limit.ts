@@ -40,6 +40,7 @@ export type PolicyName =
   | 'bulk-import'
   | 'contact-import'
   | 'wordpress-import'
+  | 'import-source-upload'
 
 interface RateLimitArgs {
   policy: PolicyName
@@ -152,6 +153,18 @@ function getLimiter(policy: PolicyName): Ratelimit | null {
         prefix: `rl:${ENV_PREFIX}:wordpress-import`,
       })
       break
+    case 'import-source-upload':
+      // 30 kept picks per hour per account. Picking files in an import dialog
+      // stores a private copy of them for support (WF-11 step 1b). Its own
+      // window, so looking at a preview never uses up the member's imports;
+      // the in-write cap in `createImportSourceUpload` is the bound that holds
+      // when Redis is down.
+      limiter = new Ratelimit({
+        redis,
+        limiter: Ratelimit.slidingWindow(30, '1 h'),
+        prefix: `rl:${ENV_PREFIX}:import-source-upload`,
+      })
+      break
   }
   limiterCache.set(policy, limiter)
   return limiter
@@ -177,6 +190,9 @@ const POLICY_FAILURE_MODE: Record<PolicyName, 'allow' | 'deny'> = {
   'contact-import': 'allow',
   // Same reasoning: authenticated, capped per request, graph writes only.
   'wordpress-import': 'allow',
+  // Authenticated, size-capped, and bounded again inside the write. Keeping a
+  // copy is a courtesy; it must never be what stops an import.
+  'import-source-upload': 'allow',
 }
 
 export async function rateLimit({

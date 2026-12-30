@@ -19,6 +19,7 @@ import { ContactsImporting } from './import-contacts-panels'
 import { CONTACT_SELECT_CLASS } from './import-contacts-link-select'
 import { WordPressPicker, WordPressPreview, WordPressResults } from './import-wordpress-panels'
 import { useWxrImport } from './use-wxr-import'
+import { useWxrSourceKeep } from './use-wxr-source-keep'
 
 /**
  * ADR-023 — import a WordPress blog export (WXR) into a field.
@@ -103,6 +104,7 @@ export function ImportWordPressModal({
     onImported,
   })
 
+  const keep = useWxrSourceKeep(targetFieldId)
   const { data } = useQuery<SpaceFieldsData>(SPACE_FIELDS_QUERY, { variables: { id: fieldContextId }, skip: !isOpen })
   const fields = useMemo(() => {
     const current = data?.fieldContexts[0]
@@ -176,7 +178,7 @@ export function ImportWordPressModal({
   }, [isSubmitting, onClose, startOver])
 
   const handleFileSelected = useCallback(
-    async (picked: File | null) => {
+    async (picked: File | null, chosen: File[] = picked ? [picked] : []) => {
       if (!picked) return
       readSessionRef.current += 1
       const session = readSessionRef.current
@@ -184,7 +186,7 @@ export function ImportWordPressModal({
       reset()
       if (picked.size > MAX_WXR_FILE_BYTES) {
         setPickError(
-          `This file is too large — the limit is ${Math.round(MAX_WXR_FILE_BYTES / 1024 / 1024)} MB. In WordPress, export a date range at a time and import each file.`
+          keep.rejected([], chosen, `This file is too large — the limit is ${Math.round(MAX_WXR_FILE_BYTES / 1024 / 1024)} MB. In WordPress, export a date range at a time and import each file.`)
         )
         return
       }
@@ -195,15 +197,15 @@ export function ImportWordPressModal({
         // Let "Reading…" paint before the synchronous parse of a big export.
         await new Promise((resolve) => setTimeout(resolve, 0))
         if (session !== readSessionRef.current) return
-        setParsed(parseWxr(text))
+        setParsed(keep.parsed(picked, chosen, parseWxr(text)))
       } catch {
         if (session !== readSessionRef.current) return
-        setPickError('The file could not be read — pick it again and retry.')
+        setPickError(keep.rejected([picked], chosen, 'The file could not be read — pick it again and retry.'))
       } finally {
         if (session === readSessionRef.current) setIsReading(false)
       }
     },
-    [reset]
+    [keep, reset]
   )
 
   /**
@@ -219,19 +221,19 @@ export function ImportWordPressModal({
       try {
         picked = await expandZipFiles(chosen)
       } catch (zipError) {
-        setPickError(describeZipFailure(zipError))
+        setPickError(keep.rejected(chosen, chosen, describeZipFailure(zipError)))
         return
       } finally {
         setIsReading(false)
       }
       const route = routeWordPressPick(picked)
-      if (route.kind === 'xml') void handleFileSelected(route.file)
+      if (route.kind === 'xml') void handleFileSelected(route.file, chosen)
       // Handed over as chosen (still zipped), so Import articles names the
       // pick the way the member saw it.
       else if (route.kind === 'articles') onHandOffToArticles(chosen)
-      else setPickError(route.message)
+      else setPickError(keep.rejected(picked, chosen, route.message))
     },
-    [handleFileSelected, onHandOffToArticles]
+    [handleFileSelected, keep, onHandOffToArticles]
   )
 
   useEffect(() => {

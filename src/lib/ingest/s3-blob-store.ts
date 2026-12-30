@@ -137,8 +137,16 @@ export function createS3BlobStore(): BlobStore {
           Bucket: bucket,
           Key: input.key,
           ContentType: input.contentType,
+          ...(input.contentLength ? { ContentLength: input.contentLength } : {}),
         }),
-        { expiresIn: input.ttlSeconds }
+        {
+          expiresIn: input.ttlSeconds,
+          // Signed, so S3 rejects an upload whose size or type differs from
+          // what was validated. A browser sets Content-Length itself.
+          ...(input.contentLength
+            ? { signableHeaders: new Set(['content-length', 'content-type']) }
+            : {}),
+        }
       )
     },
     async presignGet(input) {

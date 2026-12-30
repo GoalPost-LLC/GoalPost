@@ -7,6 +7,7 @@ import {
   ARTICLE_TEMPLATE_SAMPLE_ROW,
   MAX_ARTICLE_IMPORT_ROWS,
 } from '@/lib/imports/article-import'
+import { IMPORT_SOURCE_NOTICE } from '@/lib/imports/import-source'
 
 /**
  * Step 1 of the article import modal (GOAL-317): the drop zone and the CSV
@@ -185,9 +186,9 @@ export function ImportArticlesPicker({
         <span className="text-xs text-gp-ink-muted">
           A spreadsheet (.csv or .xlsx), or a WordPress export: the .zip, the
           unzipped folder, or its .jsonl files. Only blog posts are read — pages,
-          comments and media are left alone, and nothing is saved until you
-          confirm. Up to {MAX_ARTICLE_IMPORT_ROWS} articles per import; a bigger
-          blog is split into parts.
+          comments and media are left alone, and nothing is added to this field
+          until you confirm. Up to {MAX_ARTICLE_IMPORT_ROWS} articles per import;
+          a bigger blog is split into parts. {IMPORT_SOURCE_NOTICE}
         </span>
       </div>
 
