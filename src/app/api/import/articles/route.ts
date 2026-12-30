@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
 import { driver } from '@/lib/neo4j/driver'
 import { initGraph } from '@/modules/graph'
 import { resolveAuthenticatedUserId } from '@/app/api/auth/utils'
@@ -11,12 +10,11 @@ import {
   listArticleImportJobsForRequester,
 } from '@/lib/imports/article-import-queue'
 import { createArticleImportThread } from '@/lib/imports/article-import-thread'
+import { linkImportSourceJob } from '@/lib/imports/import-source-store'
 import { kickQueueWorker } from '@/lib/jobs/kick-queue-worker'
+import { articleImportSchema } from '@/lib/imports/article-import-schema'
 import {
-  ARTICLE_EMAIL_SHAPE,
-  ARTICLE_FIELD_LIMITS,
   ARTICLE_IMPORT_STATUS,
-  MAX_ARTICLE_IMPORT_ROWS,
   buildArticleImportMessage,
   summarizeArticleOutcomes,
   type ArticleImportJobListItem,
@@ -51,51 +49,8 @@ import {
  */
 const IMPORT_THREAD_BUDGET_MS = 2_500
 
-const articleRowSchema = z.object({
-  row: z.number().int().min(2),
-  title: z.string().trim().min(1).max(ARTICLE_FIELD_LIMITS.title),
-  author: z.string().trim().min(1).max(ARTICLE_FIELD_LIMITS.author),
-  authorEmail: z
-    .string()
-    .trim()
-    .regex(ARTICLE_EMAIL_SHAPE, 'Invalid author email.')
-    .max(ARTICLE_FIELD_LIMITS.authorEmail)
-    .optional(),
-  date: z.string().trim().min(1).max(ARTICLE_FIELD_LIMITS.date),
-  url: z.string().trim().min(1).max(ARTICLE_FIELD_LIMITS.url),
-  pulseType: z.enum(['GoalPulse', 'ResourcePulse', 'StoryPulse']),
-  description: z
-    .string()
-    .trim()
-    .max(ARTICLE_FIELD_LIMITS.description)
-    .optional(),
-  // GOAL-355 — optional by construction: a sheet in the pre-GOAL-355 format
-  // submits neither key and validates exactly as it did before.
-  // No `.min(1)`: an empty string is tolerated here exactly as `description`
-  // tolerates one, so a client sending `resourceType: ''` cannot 400 the whole
-  // batch over a cell the preview would simply have treated as absent.
-  resourceType: z
-    .string()
-    .trim()
-    .max(ARTICLE_FIELD_LIMITS.resourceType)
-    .optional(),
-  sourceUrl: z
-    .string()
-    .trim()
-    .max(ARTICLE_FIELD_LIMITS.sourceUrl)
-    .optional(),
-})
-
-const articleImportSchema = z.object({
-  fieldContextId: z.string().trim().min(1),
-  rows: z
-    .array(articleRowSchema)
-    .min(1, 'At least one row is required.')
-    .max(
-      MAX_ARTICLE_IMPORT_ROWS,
-      `A single import is capped at ${MAX_ARTICLE_IMPORT_ROWS} rows — split larger sheets into batches.`
-    ),
-})
+/** How long the 202 will wait to note the job on the kept files' record. */
+const IMPORT_SOURCE_LINK_BUDGET_MS = 1_000
 
 /**
  * GOAL-336 — the requester's own import jobs for one FieldContext.
@@ -234,6 +189,24 @@ export async function POST(req: Request) {
       },
       { status: 429 }
     )
+  }
+
+  // Best-effort: the job is queued whether or not the note on the kept files
+  // lands.
+  // Raced against a short budget for the same reason the thread below is: a
+  // stalled write must not hold up a 202 for a batch that is already queued.
+  if (parsed.data.sourceUploadId) {
+    await Promise.race([
+      linkImportSourceJob(driver, {
+        uploadId: parsed.data.sourceUploadId,
+        requesterUserId: currentUserId,
+        fieldContextId: parsed.data.fieldContextId,
+        jobId,
+      }).catch((error) => {
+        console.error('[import/articles] could not link kept files:', error)
+      }),
+      new Promise<void>((resolve) => setTimeout(resolve, IMPORT_SOURCE_LINK_BUDGET_MS)),
+    ])
   }
 
   // GOAL-359 — the import gets its own chat thread, so following it is a place

@@ -36,6 +36,12 @@ export interface PresignPutInput {
   key: string
   contentType: string
   ttlSeconds: number
+  /**
+   * When set, the exact byte length and the content type are signed into the
+   * URL, so the store refuses a body of any other size or type. Callers that
+   * validated a declared size use this to make it binding.
+   */
+  contentLength?: number
 }
 
 export interface PresignGetInput {

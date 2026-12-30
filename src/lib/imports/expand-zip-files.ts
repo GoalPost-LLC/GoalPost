@@ -23,7 +23,7 @@ const megabytes = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 const baseName = (path: string) => path.replace(/^.*\//, '')
 
 /** A file the import would open, judged by name before it is unpacked. */
-function isImportable(path: string): boolean {
+export function isImportable(path: string): boolean {
   const name = baseName(path)
   // macOS adds a "._name" twin for every file it zips.
   if (name.startsWith('.') || path.startsWith('__MACOSX/')) return false

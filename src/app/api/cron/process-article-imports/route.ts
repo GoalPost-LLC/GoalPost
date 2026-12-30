@@ -27,6 +27,7 @@ import {
   createOpenAIDocumentSummarizer,
 } from '@/lib/ingest/document-summarizer'
 import { resolveIngestBlobStore } from '@/lib/ingest/resolve-blob-store'
+import { purgeExpiredImportSources } from '@/lib/imports/import-source-store'
 import { kickQueueWorker } from '@/lib/jobs/kick-queue-worker'
 import { runContextResonanceDiscovery } from '@/lib/resonance/discovery/on-upload-discovery'
 import type { PersistedArticleRowOutcome } from '@/lib/imports/article-import'
@@ -445,6 +446,16 @@ export async function GET(request: NextRequest) {
       }
     )
 
+    // Same for the kept copies of picked files (WF-11 step 1b): files and
+    // record go together, 30 days after the pick.
+    const purgedSources = await purgeExpiredImportSources({
+      driver,
+      blobStore: resolveIngestBlobStore(),
+    }).catch((error) => {
+      console.error('[Import Cron] Kept-file purge failed:', error)
+      return { purged: 0, blobFailures: 0 }
+    })
+
     return NextResponse.json({
       success: true,
       message: `Processed ${processed.length} import job(s).`,
@@ -452,6 +463,7 @@ export async function GET(request: NextRequest) {
       reclaimed,
       skippedForTime,
       purged,
+      purgedSources,
       timestamp: new Date().toISOString(),
     })
   } catch (error: unknown) {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   MAX_ARTICLE_IMPORT_ROWS,
   parseArticleRows,
@@ -13,6 +13,16 @@ import {
   describeZipFailure,
   expandZipFiles,
 } from '@/lib/imports/expand-zip-files'
+import {
+  firstRecordFieldNames,
+  parsedOutcome,
+  rejectedOutcome,
+  summarizeRowErrors,
+  wordPressStatCounts,
+  type ImportSourceEntry,
+  type ImportSourceOutcome,
+} from '@/lib/imports/import-source'
+import { keepImportSourceFiles } from '@/lib/imports/keep-import-source-files'
 import {
   mapWordPressExport,
   selectArticleImportFiles,
@@ -30,6 +40,11 @@ import {
  * everything after the preview — the queue, the worker — cannot tell them
  * apart. More rows than one import takes are split into parts the member
  * imports one at a time, each through the same confirm step.
+ *
+ * Every pick is also kept (WF-11 step 1b): once it has been read, its source
+ * files and what the parser made of them are sent to private storage in the
+ * background, whether or not anything was valid. That never changes what is
+ * read or shown here.
  */
 
 export interface WordPressPickSummary {
@@ -49,7 +64,11 @@ function describePick(files: File[], read: File[]): string {
   return read.map((file) => file.name).join(', ')
 }
 
-export function useArticleImportSelection() {
+export function useArticleImportSelection({
+  fieldContextId,
+}: {
+  fieldContextId: string
+}) {
   const [hasPreview, setHasPreview] = useState(false)
   const [isReading, setIsReading] = useState(false)
   const [sourceName, setSourceName] = useState('')
@@ -63,6 +82,10 @@ export function useArticleImportSelection() {
     WordPressSourceFile[]
   >([])
 
+  // The id of the kept copy of the current pick, once it has been recorded.
+  const sourceUploadIdRef = useRef<string | null>(null)
+  const pickCountRef = useRef(0)
+
   const parts = useMemo(
     () => splitIntoParts(validRows, MAX_ARTICLE_IMPORT_ROWS),
     [validRows]
@@ -75,12 +98,37 @@ export function useArticleImportSelection() {
     setRowErrors(parsed.errors)
     setPartIndex(0)
     setHasPreview(true)
+    return parsed
   }, [])
 
   const selectFiles = useCallback(
-    async (chosen: File[]) => {
+    async (chosen: File[], entry: ImportSourceEntry = 'articles') => {
       if (chosen.length === 0) return
       setPickError(null)
+
+      // What gets kept for support once the pick has been read. `reject`
+      // shows the message exactly as before and notes it for the record.
+      // Building the record is fenced off (`note`): it must never be the
+      // reason a pick that read fine shows an error.
+      let read: File[] = chosen
+      let outcome: ImportSourceOutcome | null = null
+      const note = (build: () => ImportSourceOutcome) => {
+        try {
+          outcome = build()
+        } catch {
+          outcome = null
+        }
+      }
+      const reject = (
+        message: string,
+        parser: ImportSourceOutcome['parser'] = 'none',
+        extra: Parameters<typeof rejectedOutcome>[2] = {}
+      ) => {
+        note(() => rejectedOutcome(message, parser, extra))
+        setPickError(message)
+      }
+      const pick = ++pickCountRef.current
+      sourceUploadIdRef.current = null
 
       setIsReading(true)
       try {
@@ -89,13 +137,14 @@ export function useArticleImportSelection() {
         try {
           picked = await expandZipFiles(chosen)
         } catch (error) {
-          setPickError(describeZipFailure(error))
+          reject(describeZipFailure(error))
           return
         }
+        read = picked
 
         const selection = selectArticleImportFiles(picked)
         if (selection.kind === 'error') {
-          setPickError(selection.message)
+          reject(selection.message)
           return
         }
 
@@ -104,22 +153,34 @@ export function useArticleImportSelection() {
             await selection.file.arrayBuffer()
           )
           if (parseErrors.length > 0) {
-            setPickError(parseErrors.join(' '))
+            reject(parseErrors.join(' '), 'sheet')
             return
           }
           if (sheetRows.length === 0) {
-            setPickError('The file has a header row but no data rows.')
+            reject('The file has a header row but no data rows.', 'sheet')
             return
           }
+          const fieldNames = Object.keys(sheetRows[0])
           const headerErrors = validateArticleTemplateHeaders(sheetRows)
           if (headerErrors.length > 0) {
-            setPickError(headerErrors.join(' '))
+            reject(headerErrors.join(' '), 'sheet', { fieldNames })
             return
           }
           setWordPress(null)
           setWordPressSources([])
           setSourceName(selection.file.name)
-          showRows(sheetRows)
+          const parsed = showRows(sheetRows)
+          // Read and shown: from here only the file that was read is kept.
+          read = [selection.file]
+          note(() =>
+            parsedOutcome({
+              parser: 'sheet',
+              validRows: parsed.rows.length,
+              invalidRows: parsed.errors.length,
+              topErrors: summarizeRowErrors(parsed.errors),
+              fieldNames,
+            })
+          )
           return
         }
 
@@ -130,26 +191,71 @@ export function useArticleImportSelection() {
           }))
         )
         const { sheetRows, stats } = mapWordPressExport(sources)
+        // The files that were read are the ones kept, nothing else picked.
+        read = selection.files
+        // For the record only: what this export calls its fields.
+        let seen: { fieldNames: string[]; stats: Record<string, number> } = {
+          fieldNames: [],
+          stats: {},
+        }
+        try {
+          seen = {
+            fieldNames:
+              stats.undatedFieldNames.length > 0
+                ? stats.undatedFieldNames
+                : firstRecordFieldNames(sources[0]?.text ?? ''),
+            stats: wordPressStatCounts(stats),
+          }
+        } catch {
+          // The record goes without them.
+        }
         if (sheetRows.length === 0) {
-          setPickError(
+          reject(
             stats.notPublished > 0
               ? 'No published posts were found — every post in this export is a draft, private or password-protected.'
-              : 'No blog posts were found in these files. Check that the export includes its posts file (posts.jsonl).'
+              : 'No blog posts were found in these files. Check that the export includes its posts file (posts.jsonl).',
+            'wordpress-jsonl',
+            seen
           )
           return
         }
         setWordPress({ stats, ignoredFiles: selection.ignoredCount })
         setWordPressSources(sources)
         setSourceName(describePick(chosen, selection.files))
-        showRows(sheetRows)
+        const parsed = showRows(sheetRows)
+        note(() =>
+          parsedOutcome({
+            parser: 'wordpress-jsonl',
+            validRows: parsed.rows.length,
+            invalidRows: parsed.errors.length,
+            topErrors: summarizeRowErrors(parsed.errors),
+            ...seen,
+          })
+        )
       } catch {
-        setPickError(READ_FAILED)
+        reject(READ_FAILED)
       } finally {
         setIsReading(false)
+        void keepImportSourceFiles({
+          fieldContextId,
+          entry,
+          files: read,
+          picked: chosen,
+          outcome: outcome ?? rejectedOutcome(READ_FAILED),
+        }).then((id) => {
+          // Only for the pick still on screen.
+          if (pick === pickCountRef.current) sourceUploadIdRef.current = id
+        })
       }
     },
-    [showRows]
+    [fieldContextId, showRows]
   )
+
+  /**
+   * The id of the kept copy of this pick, or null when it is not recorded
+   * (yet). Read, never awaited: confirming an import must not wait on it.
+   */
+  const getSourceUploadId = useCallback(() => sourceUploadIdRef.current, [])
 
   /** Name the author for WordPress posts whose export does not say. */
   const applyFallbackAuthor = useCallback(
@@ -193,6 +299,7 @@ export function useArticleImportSelection() {
     rowsToImport,
     wordPress,
     selectFiles,
+    getSourceUploadId,
     applyFallbackAuthor,
     backToPick,
     reset,

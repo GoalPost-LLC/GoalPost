@@ -119,7 +119,11 @@ export interface UseArticleImportJob {
    * so the caller can hand the member over to that thread and knows when there
    * is nothing to hand them over to.
    */
-  submit: (rows: ArticleImportRowInput[]) => Promise<string | null>
+  submit: (
+    rows: ArticleImportRowInput[],
+    /** The kept copy of the files these rows came from, when there is one. */
+    sourceUploadId?: string | null
+  ) => Promise<string | null>
   /** Forget the finished job so the modal can start a fresh import. */
   clear: () => void
   setError: (message: string | null) => void
@@ -331,7 +335,10 @@ export function useArticleImportJob({
   }, [adoptJobId, fieldContextId, jobId])
 
   const submit = useCallback(
-    async (rows: ArticleImportRowInput[]): Promise<string | null> => {
+    async (
+      rows: ArticleImportRowInput[],
+      sourceUploadId?: string | null
+    ): Promise<string | null> => {
       if (rows.length === 0) return null
       setIsSubmitting(true)
       setError(null)
@@ -341,7 +348,11 @@ export function useArticleImportJob({
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json', ...authHeaders },
-          body: JSON.stringify({ fieldContextId, rows }),
+          body: JSON.stringify({
+            fieldContextId,
+            rows,
+            ...(sourceUploadId ? { sourceUploadId } : {}),
+          }),
         })
         const body = (await res.json().catch(() => null)) as
           | { jobId?: string; threadId?: string | null; error?: string }
